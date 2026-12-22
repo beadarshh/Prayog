@@ -22,10 +22,10 @@ export const metadata: Metadata = {
   openGraph: { title: site.browserTitle, description: site.tagline, siteName: site.name, type: "website" },
   icons: {
     icon: [
-      { url: "/icons/dfi-32.png", sizes: "32x32", type: "image/png" },
-      { url: "/icons/dfi-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/prayog-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icons/prayog-192.png", sizes: "192x192", type: "image/png" },
     ],
-    apple: [{ url: "/icons/dfi-180.png", sizes: "180x180", type: "image/png" }],
+    apple: [{ url: "/icons/prayog-180.png", sizes: "180x180", type: "image/png" }],
   },
 };
 
