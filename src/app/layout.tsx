@@ -17,19 +17,15 @@ const devanagari = Noto_Sans_Devanagari({
 });
 
 export const metadata: Metadata = {
-  title: { default: site.name, template: `%s | ${site.name}` },
-  description:
-    "Find a drone testing site and book its pads, runway and items in a single request.",
-  // The State Emblem of India, as a dark mark for light browser themes and a white one for dark themes. The browser
-  // picks the one that matches its own theme. Safari ignores the theme, so it gets the dark mark on white.
+  title: { default: site.browserTitle, template: `%s | ${site.browserTitle}` },
+  description: site.tagline,
+  openGraph: { title: site.browserTitle, description: site.tagline, siteName: site.name, type: "website" },
   icons: {
     icon: [
-      { url: "/icons/emblem-light-32.png", sizes: "32x32", type: "image/png", media: "(prefers-color-scheme: light)" },
-      { url: "/icons/emblem-light-192.png", sizes: "192x192", type: "image/png", media: "(prefers-color-scheme: light)" },
-      { url: "/icons/emblem-dark-32.png", sizes: "32x32", type: "image/png", media: "(prefers-color-scheme: dark)" },
-      { url: "/icons/emblem-dark-192.png", sizes: "192x192", type: "image/png", media: "(prefers-color-scheme: dark)" },
+      { url: "/icons/dfi-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icons/dfi-192.png", sizes: "192x192", type: "image/png" },
     ],
-    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+    apple: [{ url: "/icons/dfi-180.png", sizes: "180x180", type: "image/png" }],
   },
 };
 

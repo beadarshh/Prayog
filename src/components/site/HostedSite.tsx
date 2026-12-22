@@ -206,7 +206,7 @@ export default function HostedSite({ data, year }: { data: SiteDetailData; year:
             <div>
               <h2 className="text-2xl font-bold">Book a slot</h2>
               <p className="mt-3 max-w-xl opacity-90">
-                Requests are made through the Drone Parikshan Portal, which reserves the pads, the airspace over the site and the items you need in one request.
+                Requests are made through Prayog, which reserves the pads, the airspace over the site and the items you need in one request.
               </p>
               <div className="mt-6">
                 <Suspense fallback={null}>

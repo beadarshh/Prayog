@@ -16,7 +16,6 @@ import { roleLabel, type Role } from "@/config/auth";
 import Link from "next/link";
 import { site } from "@/config/site";
 import { logout } from "@/app/auth/actions";
-import Logo from "@/components/shell/Logo";
 import SidebarNav, { type SidebarItem } from "./SidebarNav";
 import DashboardTopbar from "./DashboardTopbar";
 import DashboardShell from "./DashboardShell";
@@ -72,7 +71,6 @@ export default async function DashboardFrame({ role, children }: { role: Role; c
             aria-label={`${site.name}, dashboard`}
             className="flex h-16 shrink-0 items-center justify-start gap-3 border-b border-r border-line bg-surface-raised px-5 pr-12 no-underline md:max-lg:justify-center md:max-lg:px-3 lg:pr-5"
           >
-            <Logo height={34} />
             <span className="leading-tight text-ink md:max-lg:hidden">
               <span lang="hi" className="block text-[11px]">
                 {site.nameHi}
@@ -140,7 +138,6 @@ function ApprovalPending({ user }: { user: { name: string; orgName: string | nul
     <div className="flex min-h-dvh flex-col bg-surface-alt">
       <header className="flex items-center justify-between gap-4 border-b border-line bg-surface-raised px-5 py-3">
         <span className="flex items-center gap-3">
-          <Logo height={34} />
           <span className="leading-tight text-ink">
             <span lang="hi" className="block text-[11px]">
               {site.nameHi}

@@ -1,14 +1,12 @@
 // Central settings for the portal's name, header text and navigation.
 
+export const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
+
 export const site = {
-  name: "Drone Parikshan Portal",
-  nameHi: "ड्रोन परीक्षण पोर्टल",
-  tagline: "Book drone testing sites online",
-  // Department line shown in the top bar and the header. Leave both empty to hide it.
-  department: { en: "", hi: "" },
-  // Emblem shown at the left of the header. A path under /public, or a remote image on an allowed host
-  // (see images.remotePatterns in next.config.ts). Set to null to show the portal mark instead.
-  emblemSrc: "/images/emblem.svg" as string | null,
+  name: "Prayog",
+  nameHi: "प्रयोग",
+  tagline: "Booking Portal for Unmanned Systems Testing Facilities",
+  browserTitle: "Prayog, Drone Federation India",
 };
 
 export type NavLink = { label: string; href: string };
@@ -19,16 +17,13 @@ export const mainNav: NavItem[] = [
     label: "About",
     href: "/about",
     children: [
-      { label: "Overview", href: "/about" },
-      { label: "How it works", href: "/how-it-works" },
+      { label: "About Prayog", href: "/about" },
+      { label: "Booking Procedure", href: "/how-it-works" },
     ],
   },
-  { label: "Find Testing Sites", href: "/sites" },
-  {
-    label: "Help Desk",
-    href: "/help",
-    children: [{ label: "FAQs", href: "/help#faqs" }],
-  },
+  { label: "Test Sites", href: "/sites" },
+  ...(DEMO_MODE ? [{ label: "Safety and SOPs", href: "/safety" }] : []),
+  { label: "Help", href: "/help" },
 ];
 
 export const authNav: NavLink[] = [
@@ -37,9 +32,9 @@ export const authNav: NavLink[] = [
 ];
 
 export const footerLinks: NavLink[] = [
-  { label: "About Us", href: "/about" },
-  { label: "How it works", href: "/how-it-works" },
-  { label: "Find Testing Sites", href: "/sites" },
+  { label: "About Prayog", href: "/about" },
+  { label: "Booking Procedure", href: "/how-it-works" },
+  { label: "Test Sites", href: "/sites" },
+  ...(DEMO_MODE ? [{ label: "Safety and SOPs", href: "/safety" }] : []),
   { label: "Help", href: "/help" },
-  { label: "FAQs", href: "/help#faqs" },
 ];

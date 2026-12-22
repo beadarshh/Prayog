@@ -1,4 +1,4 @@
-// Demo data for the Drone Parikshan Portal.
+// Demo data for Prayog.
 // Used by `npm run db:reset` (after schema.sql) and `npm run db:seed` (data only; it clears the tables first).
 //
 // Loads: demo users and organisations, drones, four demo sites with their pads and items,
@@ -13,7 +13,7 @@ const ZONES_FILE = path.join(here, "..", "db", "data", "airportZones.json");
 
 // All demo accounts share this password. Change it here if you need to.
 const DEMO_PASSWORD = "Demo@12345";
-const DEMO_DOMAIN = "parikshan.demo";
+const DEMO_DOMAIN = "prayog.demo";
 
 // ------------------------------------------------------------------ geometry helpers
 const M_PER_DEG = 111320;

@@ -3,10 +3,9 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import Ticker from "./Ticker";
 
 type Slide = {
-  image: string;
+  image: string | null;
   alt: string;
   position: string;
   title: string;
@@ -16,27 +15,27 @@ type Slide = {
 
 const slides: Slide[] = [
   {
-    image: "/images/hero.jpg",
-    alt: "A large drone and clouds against a blue sky",
+    image: null,
+    alt: "",
     position: "object-[center_40%]",
-    title: "Book a drone testing site for your next flight",
-    text: "Choose a testing site, the date and time, and send one booking request. The site owner approves it and your booking is confirmed.",
-    cta: { label: "Find a testing site", href: "/sites" },
+    title: "Book Test Ranges and Laboratories",
+    text: "Apply for a Test Site, items and time slot in one application. Bookings are confirmed after all approvals for the Test Site are complete.",
+    cta: { label: "View Test Sites", href: "/sites" },
   },
   {
     image: "/images/hero-2.jpg",
     alt: "A drone flying in a clear blue sky",
     position: "object-right",
-    title: "Select the pads and items you need",
-    text: "See each testing site on a map, then pick its pads and runway, and add power, charging, lodging or meals in the same request.",
-    cta: { label: "Browse testing sites", href: "/sites" },
+    title: "Site Infrastructure and Equipment",
+    text: "Launch pads, runways, airspace, equipment and services are listed for each Test Site.",
+    cta: { label: "View Test Sites", href: "/sites" },
   },
   {
     image: "/images/hero-3.jpg",
     alt: "A fixed-wing drone close up against clouds",
     position: "object-right",
-    title: "Register your organisation to start booking",
-    text: "Create an operator account, add your drones and book your first testing site in a few steps.",
+    title: "Organisation Registration",
+    text: "Registration of the organisation and its systems is required before an application.",
     cta: { label: "Register", href: "/register" },
   },
 ];
@@ -65,7 +64,7 @@ export default function Hero() {
 
   return (
     <section aria-roledescription="carousel" aria-label="Highlights" className="relative w-full overflow-hidden bg-slate-900">
-      <h1 className="sr-only">Drone Parikshan Portal: book drone testing sites online</h1>
+      <h1 className="sr-only">Prayog: Booking Portal for Unmanned Systems Testing Facilities</h1>
 
       <div className="relative h-[28rem] w-full sm:h-[24rem] md:h-[460px]" aria-live={playing ? "off" : "polite"}>
         {slides.map((s, i) => (
@@ -78,16 +77,10 @@ export default function Hero() {
             aria-hidden={i !== index}
             className={`absolute inset-0 transition-opacity duration-700 ${i === index ? "opacity-100" : "opacity-0"}`}
           >
-            <Image
-              src={s.image}
-              alt={s.alt}
-              fill
-              priority={i === 0}
-              sizes="100vw"
-              className={`object-cover ${s.position}`}
-            />
+            {/* Neutral placeholder until DFI supplies a photograph. Only the slide on screen loads its image. */}
+            {s.image && i === index && <Image src={s.image} alt={s.alt} fill sizes="100vw" className={`object-cover ${s.position}`} />}
             <div className="absolute inset-0 bg-gradient-to-r from-gov-navy/90 via-gov-navy/55 to-transparent" />
-            <div className="relative page-container flex h-full flex-col justify-start px-4 pb-28 pt-8 text-white sm:justify-center sm:pb-24 sm:pt-0">
+            <div className="relative page-container flex h-full flex-col justify-start px-4 pb-16 pt-8 text-white sm:justify-center sm:pb-10 sm:pt-0">
               <h2 className="max-w-2xl text-2xl font-semibold leading-tight sm:text-3xl md:text-4xl">{s.title}</h2>
               <p className="mt-3 max-w-xl text-base font-normal text-blue-50 sm:mt-4 md:text-lg">{s.text}</p>
               <Link
@@ -101,7 +94,7 @@ export default function Hero() {
         ))}
       </div>
 
-      <div className="absolute bottom-16 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/40 px-3 py-1 text-white backdrop-blur">
+      <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/40 px-3 py-1 text-white backdrop-blur">
         <button
           type="button"
           onClick={() => setPaused((p) => !p)}
@@ -154,7 +147,6 @@ export default function Hero() {
         </svg>
       </button>
 
-      <Ticker />
     </section>
   );
 }

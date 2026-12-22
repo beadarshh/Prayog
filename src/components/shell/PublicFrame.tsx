@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import TopBar from "./TopBar";
+import AuthButtons, { SignedOutButtons } from "./AuthButtons";
 import Header from "./Header";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
@@ -8,7 +9,11 @@ import Footer from "./Footer";
 export default function PublicFrame({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <TopBar />
+      <TopBar>
+        <Suspense fallback={<SignedOutButtons />}>
+          <AuthButtons />
+        </Suspense>
+      </TopBar>
       <Header />
       <Suspense fallback={<div className="h-[3.25rem] bg-gov-blue" />}>
         <Navbar />

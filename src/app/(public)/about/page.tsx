@@ -7,7 +7,7 @@ const sections = [
   {
     heading: "What the portal does",
     body: [
-      "The Drone Parikshan Portal lets drone operators find a testing site and book it online. Each testing site shows its map, its pads or runway, what it offers and what it costs, so you know what you are booking before you ask.",
+      "Prayog lets drone operators find a testing site and book it online. Each testing site shows its map, its pads or runway, what it offers and what it costs, so you know what you are booking before you ask.",
       "One booking request covers the pads, the runway and the items you choose, such as power, charging, lodging and meals. If any part is already taken, nothing is reserved and you are told what to change.",
     ],
   },
@@ -29,7 +29,7 @@ export default function AboutPage() {
   return (
     <InnerPage
       title="About Us"
-      intro="The Drone Parikshan Portal is where drone operators find and book testing sites."
+      intro="Prayog is where drone operators find and book testing sites."
     >
       <div className="space-y-8">
         {sections.map((s) => (

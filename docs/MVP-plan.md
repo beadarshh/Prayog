@@ -1,10 +1,10 @@
-# Drone Parikshan Portal: MVP build plan
+# Prayog: MVP build plan
 
 Version 1.0 · 18 December 2026 · Based on the System Design v1.1 and Combined Design v2.0
 
 ## 1. What we are building
 
-The Drone Parikshan Portal MVP is a booking engine that sells drone test sites and the airspace above them in one booking. Site owners draw their site on a map, list the items they offer (pads, runway, gensets, rooms, fuel bay) and set their rules. Operators register their drones, search for sites that fit, and request a booking for the site, its airspace and its items together. The owner approves, and the operator pays through a mock payment step.
+Prayog MVP is a booking engine that sells drone test sites and the airspace above them in one booking. Site owners draw their site on a map, list the items they offer (pads, runway, gensets, rooms, fuel bay) and set their rules. Operators register their drones, search for sites that fit, and request a booking for the site, its airspace and its items together. The owner approves, and the operator pays through a mock payment step.
 
 The MVP must show clearly what the platform is used for: a public landing site, login and register, role dashboards, a map-based site editor, a booking wizard, and a simulated owner-hosted site on its own route.
 
@@ -121,5 +121,5 @@ Real payments and GST invoices, DigitalSky and weather integrations, live teleme
 ## 12. Needed before the build starts
 
 - A Supabase project: URL, anon key, service-role key and the database connection string, placed in .env.local (not pasted in chat).
-- The department line for the header. The product name is Drone Parikshan Portal.
+- The department line for the header. The product name is Prayog.
 - Go-ahead on step 1.

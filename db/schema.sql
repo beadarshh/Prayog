@@ -1,5 +1,5 @@
 -- =====================================================================================
--- Drone Parikshan Portal: the whole database in one file.
+-- Prayog: the whole database in one file.
 --
 -- Running this file again gives a clean database: it drops and re-creates every table,
 -- view and function the portal owns, then the seed script loads the demo data.

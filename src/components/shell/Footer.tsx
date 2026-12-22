@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { footerLinks, site } from "@/config/site";
+import { DEMO_MODE, footerLinks } from "@/config/site";
 
 export default function Footer() {
   return (
@@ -21,7 +21,8 @@ export default function Footer() {
         </ul>
       </nav>
       <div className="page-container px-4 py-4 text-center text-[0.6875rem] text-white/80">
-        <p>© 2026 {site.name}. All rights reserved.</p>
+        <p>© 2026 Drone Federation India. Prayog is an initiative of Drone Federation India.</p>
+        {DEMO_MODE && <p className="mt-2 inline-block rounded border border-white/40 px-2 py-0.5 font-semibold">Demo data</p>}
       </div>
     </footer>
   );

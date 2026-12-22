@@ -1,40 +1,34 @@
-import Image from "next/image";
+/* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { site } from "@/config/site";
-import Logo from "./Logo";
 
-// Emblem and portal name on the left; tagline and Swachh Bharat logo on the right.
-export default function Header() {
+export type Collaborator = { name: string; logo?: string; logoApproved: boolean };
+
+// The one header of the portal: Prayog wordmark at the left, the DFI logo at the right. A Test Site page passes
+// its collaborator, whose logo (only when approved in writing) or name stands before the DFI logo.
+export default function Header({ collaborator }: { collaborator?: Collaborator | null }) {
   return (
-    <header className="relative z-20 bg-surface-raised py-4 shadow-sm">
-      <div className="page-container flex items-center justify-between px-4">
-        <Link href="/" className="flex items-center gap-3 no-underline" aria-label={`${site.name}, home`}>
-          <span className="flex h-20 min-w-16 items-center justify-center">
-            <Logo height={80} />
-          </span>
-          <span className="ml-1 flex flex-col leading-tight text-ink">
-            <span lang="hi" className="text-lg font-bold md:text-xl">
+    <header className="relative z-20 border-b border-line bg-surface-raised shadow-sm">
+      <div className="page-container flex h-24 items-center justify-between gap-3 px-4">
+        <Link href="/" className="flex min-w-0 flex-col leading-tight text-ink no-underline" aria-label="Prayog, home">
+          <span className="flex items-baseline gap-2">
+            <span className="text-2xl font-bold tracking-tight text-heading md:text-3xl">{site.name}</span>
+            <span lang="hi" className="text-sm font-semibold text-muted md:text-base">
               {site.nameHi}
             </span>
-            <span className="text-sm font-bold uppercase tracking-wide md:text-lg">{site.name}</span>
           </span>
+          <span className="text-[10px] text-muted md:text-xs">{site.tagline}</span>
         </Link>
 
-        <div className="flex items-center gap-6">
-          <div className="hidden flex-col items-end border-r border-line pr-5 text-right md:flex lg:pr-8">
-            <span className="whitespace-nowrap text-sm font-bold uppercase leading-snug tracking-wider text-link md:text-base lg:text-lg lg:tracking-widest">
-              {site.tagline.split(" ").slice(0, 3).join(" ")}
-              <br />
-              {site.tagline.split(" ").slice(3).join(" ")}
-            </span>
-          </div>
-          <Image
-            src="/images/swachh-bharat.png"
-            alt="Swachh Bharat"
-            width={1000}
-            height={750}
-            className="hidden h-20 w-auto sm:block"
-          />
+        <div className="flex shrink-0 items-center gap-3">
+          {collaborator?.name &&
+            (collaborator.logoApproved && collaborator.logo ? (
+              <img src={collaborator.logo} alt={collaborator.name} className="h-10 w-auto max-w-20 object-contain sm:h-14 sm:max-w-40" />
+            ) : (
+              <span className="max-w-20 text-right text-[10px] font-semibold leading-tight text-ink sm:max-w-48 sm:text-xs">{collaborator.name}</span>
+            ))}
+          <img src="/logos/dfi.png" alt="Drone Federation India" width={480} height={158} className="h-9 w-auto dark:hidden sm:h-14" />
+          <img src="/logos/dfi-dark.png" alt="Drone Federation India" width={480} height={158} className="hidden h-9 w-auto dark:block sm:h-14" />
         </div>
       </div>
     </header>
