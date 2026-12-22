@@ -17,7 +17,7 @@ export default function Home() {
     <Frame>
       <Hero />
       <div className="content-container space-y-8 px-4 py-8">
-        <div className="grid gap-6 lg:grid-cols-[1fr_18rem]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
           <section>
             <h2 className="mb-2 text-2xl font-bold text-heading">About Prayog</h2>
             <p>Prayog is the booking portal of Drone Federation India for test ranges and laboratories. Registered organisations can view facilities, check slot availability and apply for sites, equipment and services.</p>
@@ -56,7 +56,7 @@ export default function Home() {
           </ul>
         </section>
 
-        <div className="grid gap-6 lg:grid-cols-[1fr_18rem]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
           <Card title="Safety Guidelines and SOPs">
             <SafetyDocs />
           </Card>

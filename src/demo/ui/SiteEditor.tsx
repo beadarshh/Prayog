@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { FLOW_TEMPLATES, LAB_TYPES, SITE_TYPES, type Item, type Letter, type Site, type SiteType, type Unit } from "../data";
 import { money, nextItemId, siteLabel, slug, sortItems } from "../logic";
 import { change, useData, useUser } from "../store";
-import { Card, Field, Notice, Table, btn, btn2, download, input, readFile, toCsv } from "./common";
+import { Card, Field, Notice, Table, btn, btn2, download, input, readFile } from "./common";
 import FlowEditor from "./FlowEditor";
 
 const UNITS: Unit[] = ["Day", "Room per night", "Person per day", "Vehicle per day"];
