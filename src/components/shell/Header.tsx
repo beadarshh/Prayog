@@ -13,11 +13,10 @@ export default function Header({ collaborator }: { collaborator?: Collaborator |
         <Link href="/" className="flex min-w-0 items-center gap-2 text-ink no-underline sm:gap-3" aria-label="Prayog, home">
           <img src="/logos/prayog.svg" alt="" width={64} height={64} className="h-10 w-10 shrink-0 md:h-14 md:w-14" />
           <span className="flex min-w-0 flex-col leading-tight">
-          <span className="flex flex-wrap items-baseline gap-x-2">
-            <span className="text-2xl font-bold tracking-tight text-heading md:text-3xl">{site.name}</span>
-            <span lang="hi" className="text-sm font-semibold text-muted md:text-base">
-              {site.nameHi}
-            </span>
+          {/* Both names share one style, so neither reads as an afterthought. */}
+          <span className="flex flex-wrap items-baseline gap-x-2 text-xl font-bold tracking-tight text-heading sm:text-2xl md:text-3xl">
+            <span>{site.name}</span>
+            <span lang="hi">{site.nameHi}</span>
           </span>
           <span className="text-[10px] text-muted md:text-xs">{site.tagline}</span>
           </span>
