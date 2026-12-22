@@ -1,0 +1,99 @@
+"use client";
+
+import type { ReactNode } from "react";
+
+export const btn = "inline-flex items-center justify-center rounded bg-accent px-4 py-2 text-sm font-semibold text-white no-underline hover:bg-accent-dark disabled:cursor-not-allowed disabled:opacity-50";
+export const btn2 = "inline-flex items-center justify-center rounded border border-line bg-surface-raised px-3 py-1.5 text-sm font-semibold text-ink no-underline hover:bg-surface-alt disabled:opacity-40";
+export const input = "w-full rounded border border-line bg-surface-raised px-3 py-2 text-sm text-ink";
+
+export function Card({ title, children, actions, id }: { title?: string; children: ReactNode; actions?: ReactNode; id?: string }) {
+  return (
+    <section id={id} className="rounded border border-line bg-surface-raised p-4">
+      {(title || actions) && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          {title && <h2 className="text-lg font-bold text-heading">{title}</h2>}
+          {actions}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <label className="block min-w-0 text-sm font-semibold text-ink">
+      {label}
+      <span className="mt-1 block font-normal">{children}</span>
+      {hint && <span className="mt-1 block text-xs font-normal text-muted">{hint}</span>}
+    </label>
+  );
+}
+
+export function Table({ head, rows, empty = "No data" }: { head: string[]; rows: ReactNode[][]; empty?: string }) {
+  if (!rows.length) return <p className="text-sm text-muted">{empty}</p>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-left text-sm">
+        <thead>
+          <tr>
+            {head.map((h) => (
+              <th key={h} className="border-b-2 border-line px-2 py-2 font-semibold text-heading">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i} className="align-top">
+              {r.map((c, j) => (
+                <td key={j} className="border-b border-line px-2 py-2">
+                  {c}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export const Notice = ({ children, tone = "info" }: { children: ReactNode; tone?: "info" | "error" }) => (
+  <p role={tone === "error" ? "alert" : "status"} className={`rounded border px-3 py-2 text-sm ${tone === "error" ? "border-red-600 text-red-700 dark:text-red-300" : "border-line bg-surface-alt text-ink"}`}>
+    {children}
+  </p>
+);
+
+export function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+export const toCsv = (rows: (string | number)[][]) =>
+  // A leading quote stops spreadsheet programs from running a cell as a formula.
+  rows.map((r) => r.map((c) => `"${String(c).replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`).join(",")).join("\r\n");
+
+// Reads a picked file as a data URL for this browser only. Pictures are scaled down first; large documents keep only their name.
+export async function readFile(file: File, maxWidth = 800): Promise<string | undefined> {
+  if (file.type.startsWith("image/") && file.type !== "image/svg+xml") {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, maxWidth / bmp.width);
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k);
+    c.height = Math.round(bmp.height * k);
+    c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+    return c.toDataURL("image/webp", 0.8);
+  }
+  if (file.size > 800_000) return undefined;
+  return new Promise((resolve) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => resolve(undefined);
+    r.readAsDataURL(file);
+  });
+}

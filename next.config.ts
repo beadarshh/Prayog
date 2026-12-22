@@ -21,7 +21,7 @@ const nextConfig: NextConfig = {
   pageExtensions: demo ? ["demo.tsx", "demo.ts"] : ["tsx", "ts"],
   env: { NEXT_PUBLIC_DEMO_MODE: demo ? "true" : "false" },
   async redirects() {
-    return demo ? oldSlugs.map(([from, to]) => ({ source: `/sites/${from}`, destination: `/sites/${to}`, permanent: false })) : [];
+    return demo ? [...oldSlugs.map(([from, to]) => ({ source: `/sites/${from}`, destination: `/sites/${to}`, permanent: false })), { source: "/app/sites", destination: "/sites", permanent: false }] : [];
   },
   /* config options here */
   // Let other devices on the same network open the dev server by this machine's IP (for example http://192.168.1.20:3000).
