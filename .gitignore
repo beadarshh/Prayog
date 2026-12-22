@@ -45,3 +45,5 @@ next-env.d.ts
 
 # keep the template of the settings the app needs
 !.env.example
+
+.vercel
