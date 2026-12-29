@@ -20,7 +20,6 @@ export type Item = {
   padType?: "Pad" | "Runway";
   altitude?: string;
   los?: "VLOS" | "BVLOS";
-  zone?: string;
   notam?: boolean;
   conflicts: string[];
 };
@@ -49,7 +48,7 @@ export type Site = {
   authorityUsers: string[];
   contacts: { person?: string; phone?: string; email?: string; controlRoom?: string };
   specs: Partial<Record<"hours" | "days" | "weight" | "altitude" | "runwayLength" | "runwaySurface" | "elevation" | "network", string>>;
-  airspace: { zone?: string; los?: string; notam?: string };
+  airspace: { los?: string; notam?: string };
   nearby: { airport?: string; hospital?: string; fire?: string };
   photos: string[];
   siteMap?: string;
@@ -93,6 +92,10 @@ export type Booking = {
   start: string;
   end: string;
   purpose: string;
+  applicant?: { name: string; designation: string; email: string; mobile: string }; // the person who filled the application
+  contact?: { person: string; email: string; phone: string; website: string }; // their organisation
+  height?: number; // maximum flying height applied for, in metres
+  mode?: string; // VLOS or BVLOS
   lines: Line[];
   total: number;
   flow: Step[]; // copy of the site's flow at submission
@@ -101,8 +104,8 @@ export type Booking = {
   safety: { at: string | null; sopVersion: string | null };
 };
 
-export type DocTab = "Before the Test" | "During the Test" | "Emergency" | "Laboratories and Special Ranges" | "Site SOPs";
-export type DocVersion = { version: string; issued: string; authority: string; file: string; data?: string };
+export type DocTab = "Before the Test" | "During the Test" | "Emergency" | "Laboratories and Special Ranges" | "Site SOPs" | "Site Instructions";
+export type DocVersion = { id?: string; version: string; issued: string; authority: string; file: string; data?: string; pending?: boolean };
 export type Doc = { id: string; tab: DocTab; title: string; siteCode?: string; versions: DocVersion[] };
 export type FacilityCard = { type: SiteType; title: string; text: string; hidden: boolean };
 export type OrgChange = { id: string; orgId: string; field: "name" | "pan" | "gstin"; old: string; value: string; by: string; at: string; status: "Pending" | "Approved" | "Declined" };
@@ -173,7 +176,7 @@ function item(id: string, name: string, rate: number, providedBy: Provider, extr
     ...extra,
   };
 }
-const air = { altitude: "120 m", los: "VLOS" as const, zone: "To be updated", notam: false };
+const air = { altitude: "120 m", los: "VLOS" as const, notam: false };
 
 const FTC01_ITEMS: Item[] = [
   item("P1", "Launch pad 1", 1000, "Internal", { padType: "Pad" }),
@@ -265,12 +268,12 @@ const USERS: User[] = [
   user("u-admin", "Portal Admin", "admin", "Administrator"),
   user("u-super", "Demo Super Admin", "superadmin", "DFI"),
 ];
-export const DEMO_LOGINS: { role: Role; label: string; userId: string }[] = [
-  { role: "applicant", label: "Applicant", userId: "u-applicant" },
-  { role: "authority", label: "Site Authority", userId: "u-authority" },
-  { role: "approver", label: "Approver", userId: "u-approver" },
-  { role: "admin", label: "Admin", userId: "u-admin" },
-  { role: "superadmin", label: "Super Admin", userId: "u-super" },
+export const DEMO_LOGINS: { role: Role; label: string; email: string }[] = [
+  { role: "applicant", label: "Applicant", email: "applicant@prayog.demo" },
+  { role: "authority", label: "Site Authority", email: "authority@prayog.demo" },
+  { role: "approver", label: "Approver", email: "approver@prayog.demo" },
+  { role: "admin", label: "Admin", email: "admin@prayog.demo" },
+  { role: "superadmin", label: "Super Admin", email: "super@prayog.demo" },
 ];
 
 const SYSTEMS: System[] = [
@@ -323,7 +326,7 @@ const BOOKINGS: Booking[] = [
 ];
 
 // ---------------------------------------------------------------- safety documents: titles only, no content
-const titles: Record<Exclude<DocTab, "Site SOPs">, string[]> = {
+const titles: Record<Exclude<DocTab, "Site SOPs" | "Site Instructions">, string[]> = {
   "Before the Test": ["Pre-flight checklist", "Documents to carry", "Battery and fuel handling", "Weather limits", "Site briefing"],
   "During the Test": ["Range safety rules", "Flight safety and geofence limits", "Communication with the site team", "Conditions for stopping a test"],
   Emergency: ["Loss of link or flyaway", "Crash and recovery", "Fire including battery fire", "Medical emergency", "Incident reporting"],

@@ -4,6 +4,9 @@ import type { ReactNode } from "react";
 
 export const btn = "inline-flex items-center justify-center rounded bg-accent px-4 py-2 text-sm font-semibold text-white no-underline hover:bg-accent-dark disabled:cursor-not-allowed disabled:opacity-50";
 export const btn2 = "inline-flex items-center justify-center rounded border border-line bg-surface-raised px-3 py-1.5 text-sm font-semibold text-ink no-underline hover:bg-surface-alt disabled:opacity-40";
+// A file field whose picker looks like a button.
+export const fileInput =
+  "max-w-full text-sm font-normal text-muted file:mr-3 file:cursor-pointer file:rounded file:border file:border-solid file:border-accent file:bg-surface-raised file:px-4 file:py-2 file:text-sm file:font-semibold file:text-link hover:file:bg-surface-alt";
 export const input = "w-full rounded border border-line bg-surface-raised px-3 py-2 text-sm text-ink";
 
 export function Card({ title, children, actions, id }: { title?: string; children: ReactNode; actions?: ReactNode; id?: string }) {
@@ -78,7 +81,7 @@ export const toCsv = (rows: (string | number)[][]) =>
   // A leading quote stops spreadsheet programs from running a cell as a formula.
   rows.map((r) => r.map((c) => `"${String(c).replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"`).join(",")).join("\r\n");
 
-// Reads a picked file as a data URL for this browser only. Pictures are scaled down first; large documents keep only their name.
+// Reads a picked file as a data URL to send to the server. Pictures are scaled down first; documents over 3 MB are refused.
 export async function readFile(file: File, maxWidth = 800): Promise<string | undefined> {
   if (file.type.startsWith("image/") && file.type !== "image/svg+xml") {
     const bmp = await createImageBitmap(file);
@@ -89,7 +92,7 @@ export async function readFile(file: File, maxWidth = 800): Promise<string | und
     c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
     return c.toDataURL("image/webp", 0.8);
   }
-  if (file.size > 800_000) return undefined;
+  if (file.size > 3_000_000) return undefined;
   return new Promise((resolve) => {
     const r = new FileReader();
     r.onload = () => resolve(String(r.result));

@@ -1,56 +1,108 @@
 "use client";
 
 import { useState } from "react";
-import type { Doc, DocTab } from "../data";
-import { siteLabel } from "../logic";
-import { useData } from "../store";
-import { Card, Field, Table, btn2, input } from "./common";
+import type { DemoData, Doc, DocTab } from "../data";
+import { siteLabel, today } from "../logic";
+import { run, useData, useUser } from "../store";
+import { Card, Field, Notice, Table, btn, btn2, input, readFile, fileInput } from "./common";
 
 const TABS: DocTab[] = ["Before the Test", "During the Test", "Emergency", "Laboratories and Special Ranges", "Site SOPs"];
 
-async function view(data: string) {
-  const url = URL.createObjectURL(await (await fetch(data)).blob());
-  window.open(url, "_blank", "noopener");
-}
-
 export function DocTable({ docs }: { docs: Doc[] }) {
+  const user = useUser();
   return (
     <Table
       head={["Title", "Version", "Date of issue", "Issuing authority", ""]}
       rows={docs.map((d) => {
-        const v = d.versions.at(-1);
+        const v = [...d.versions].reverse().find((x) => !x.pending);
+        const waiting = d.versions.filter((x) => x.pending);
         return [
           d.title,
           v?.version ?? "To be issued",
           v?.issued ?? "",
           v?.authority ?? "",
-          v?.data ? (
-            <span className="flex gap-2">
-              <button type="button" className={btn2} onClick={() => view(v.data!)}>View</button>
-              <a className={btn2} href={v.data} download={v.file}>Download</a>
-            </span>
-          ) : v ? (
-            <span className="text-muted">{v.file}</span>
-          ) : (
-            ""
-          ),
+          <span key="a" className="flex flex-wrap items-center gap-2">
+            {v?.data && (
+              <>
+                <a className={btn2} href={v.data} target="_blank" rel="noopener">View</a>
+                <a className={btn2} href={`${v.data}?download=${encodeURIComponent(v.file)}`}>Download</a>
+              </>
+            )}
+            {waiting.map((w) => (
+              <span key={w.version} className="flex items-center gap-2 text-xs">
+                Version {w.version} awaiting approval
+                {user?.role === "superadmin" && <button type="button" className={btn2} onClick={() => run("approveDoc", { versionId: w.id! })}>Approve</button>}
+              </span>
+            ))}
+          </span>,
         ];
       })}
     />
   );
 }
 
-// One SOP row per Test Site, listed by site code, filled from the uploaded document where there is one.
-export function useSiteSops(): Doc[] {
+// The two documents each Test Site has of its own.
+const SITE_DOCS = { "Site Instructions": ["instructions", "Safety Instructions"], "Site SOPs": ["sop", "Site SOP"] } as const;
+export type SiteDocTab = keyof typeof SITE_DOCS;
+
+// A site's document of one kind, or an empty row for it where nothing is uploaded yet.
+export const siteDoc = (data: DemoData, code: string, tab: SiteDocTab): Doc =>
+  data.docs.find((d) => d.tab === tab && d.siteCode === code) ?? { id: `${SITE_DOCS[tab][0]}-${code}`, tab, title: `${code} ${SITE_DOCS[tab][1]}`, siteCode: code, versions: [] };
+
+// One row per published Test Site, listed by site code.
+export function useSiteDocs(tab: SiteDocTab): Doc[] {
   const data = useData();
-  return data.sites
-    .filter((s) => s.status === "Published")
-    .map((s) => data.docs.find((d) => d.tab === "Site SOPs" && d.siteCode === s.code) ?? { id: `sop-${s.code}`, tab: "Site SOPs" as const, title: `${s.code} Site SOP`, siteCode: s.code, versions: [] });
+  return data.sites.filter((s) => s.status === "Published").map((s) => siteDoc(data, s.code, tab));
+}
+
+// Upload form for common documents (Super Admin) and Site SOPs, site safety instructions
+// (Super Admin or the Site Authority of the site).
+export function DocUpload({ docs }: { docs: Doc[] }) {
+  const [id, setId] = useState(docs[0]?.id ?? "");
+  const [f, setF] = useState(() => ({ version: "", issued: today(), authority: "" }));
+  const [file, setFile] = useState<File | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const doc = docs.find((d) => d.id === id) ?? docs[0];
+  async function upload() {
+    if (!doc || !file || !f.version.trim() || !f.authority.trim()) return setMsg("Document, version, issuing authority and file are required.");
+    const data = await readFile(file);
+    if (!data) return setMsg("The file is too large. The limit is 3 MB.");
+    const r = await run("uploadDoc", { docId: doc.id, siteCode: doc.siteCode, tab: doc.tab, title: doc.title, ...f, file: data });
+    setMsg(r.error ?? r.value ?? "Uploaded.");
+  }
+  return (
+    <div className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Document"><select className={input} value={doc?.id} onChange={(e) => setId(e.target.value)}>{docs.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}</select></Field>
+        <Field label="Version"><input className={input} value={f.version} onChange={(e) => setF({ ...f, version: e.target.value })} /></Field>
+        <Field label="Date of issue"><input type="date" className={input} value={f.issued} onChange={(e) => setF({ ...f, issued: e.target.value })} /></Field>
+        <Field label="Issuing authority"><input className={input} value={f.authority} onChange={(e) => setF({ ...f, authority: e.target.value })} /></Field>
+        <Field label="File (PDF)"><input type="file" accept=".pdf" className={fileInput} onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>
+      </div>
+      {msg && <Notice>{msg}</Notice>}
+      <button type="button" className={btn} onClick={upload}>Upload</button>
+      {doc && doc.versions.length > 1 && <p className="text-sm text-muted">Earlier versions: {doc.versions.slice(0, -1).map((v) => `${v.version} (${v.issued})`).join(", ")}</p>}
+    </div>
+  );
+}
+
+// Both documents of one Test Site, each with its own upload.
+export function SiteDocUploads({ code }: { code: string }) {
+  const data = useData();
+  return (Object.keys(SITE_DOCS) as SiteDocTab[]).map((tab) => {
+    const doc = siteDoc(data, code, tab);
+    return (
+      <Card key={`${code}-${tab}`} title={SITE_DOCS[tab][1]}>
+        <DocTable docs={[doc]} />
+        <div className="mt-3"><DocUpload docs={[doc]} /></div>
+      </Card>
+    );
+  });
 }
 
 export function SafetyDocs({ search = "" }: { search?: string }) {
   const data = useData();
-  const sops = useSiteSops();
+  const sops = useSiteDocs("Site SOPs");
   const [tab, setTab] = useState<DocTab>("Before the Test");
   const shown = search ? "Site SOPs" : tab;
   const docs = shown === "Site SOPs" ? sops.filter((d) => d.siteCode!.toLowerCase().includes(search.toLowerCase().trim())) : data.docs.filter((d) => d.tab === shown);

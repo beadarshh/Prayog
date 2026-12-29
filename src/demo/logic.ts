@@ -1,5 +1,5 @@
-// Booking rules for the demo: prices, availability, approval steps and status.
-import type { Booking, DemoData, Event, Item, Letter, Line, Role, Site, Step, User } from "./data";
+// Booking rules shared by the screens and the server: prices, availability, approval steps and status.
+import type { Booking, DemoData, Event, Item, Line, Role, Site, Step, User } from "./data";
 
 export const ROLE_NAMES: Record<Role, string> = { applicant: "Applicant", authority: "Site Authority", approver: "Approver", admin: "Admin", superadmin: "Super Admin" };
 
@@ -14,6 +14,10 @@ export function when(at: string | null | undefined) {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }).format(new Date(at));
 }
 export const day = (d: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
+
+// Today's date in India, as YYYY-MM-DD. Call it in the browser only: a page built earlier would hold the build date.
+export const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
 export type Slot = { from: string; to: string; start: string; end: string };
 export const dayCount = (s: Slot) => Math.max(1, Math.round((Date.parse(s.to) - Date.parse(s.from)) / 86400000) + 1);
@@ -70,9 +74,6 @@ export function unavailable(data: DemoData, site: Site, itemId: string, qty: num
   return null;
 }
 
-export const flowFor = (site: Site, itemIds: string[]) =>
-  structuredClone(site.steps.filter((s) => s.condition === "always" || itemIds.some((id) => site.items.find((i) => i.id === id)?.notam)));
-
 export function canAct(user: User | null, b: Booking, site: Site | undefined) {
   const s = currentStep(b);
   if (!user || !s || !site) return false;
@@ -83,11 +84,9 @@ export function canSee(user: User, b: Booking, data: DemoData) {
   if (user.role === "admin" || user.role === "superadmin") return true;
   if (user.role === "applicant") return b.orgId === user.orgId;
   const site = data.sites.find((s) => s.code === b.siteCode);
-  if (user.role === "authority") return Boolean(site?.authorityUsers.includes(user.id));
+  if (user.role === "authority" && site?.authorityUsers.includes(user.id)) return true;
   return b.flow.some((s) => Array.isArray(s.assignee) && s.assignee.includes(user.id));
 }
-
-export const nextItemId = (site: Site, letter: Letter) => `${letter}${site.itemCounters[letter] + 1}`;
 
 export const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/;

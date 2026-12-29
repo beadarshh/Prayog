@@ -1,86 +1,52 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-import { seed, type DemoData, type User } from "./data";
+import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
+import type { DemoData, User } from "./data";
+import { act, type Result } from "./server/actions";
+import type { Commands } from "./server/commands";
 
-const KEY = "prayog-demo-data";
-const USER_KEY = "prayog-demo-user";
+// The data of this page load, read from the database for the signed-in user (server/load.ts). After a change the
+// server sends it again, so the screens never keep a copy of their own.
+const Store = createContext<{ data: DemoData; userId: string | null } | null>(null);
 
-let cache: DemoData | null = null;
-let userCache: string | null | undefined;
+// How many changes are on their way to the server.
+let pending = 0;
 const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((l) => l());
+const subscribe = (listener: () => void) => (listeners.add(listener), () => void listeners.delete(listener));
+const count = (by: number) => {
+  pending += by;
+  listeners.forEach((listener) => listener());
+};
 
-function read(): DemoData {
-  try {
-    const raw = window.localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as DemoData;
-  } catch {}
-  return seed;
-}
-function readUser(): string | null {
-  try {
-    return window.localStorage.getItem(USER_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function subscribe(l: () => void) {
-  listeners.add(l);
-  const onStorage = () => {
-    cache = null;
-    userCache = undefined;
-    l();
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(l);
-    window.removeEventListener("storage", onStorage);
-  };
+export function DataProvider({ data, userId, children }: { data: DemoData; userId: string | null; children: ReactNode }) {
+  const saving = useSyncExternalStore(subscribe, () => pending > 0, () => false);
+  return (
+    <Store.Provider value={{ data, userId }}>
+      {children}
+      {saving && (
+        // Covers the page while saving, so the same button is not pressed twice.
+        <div className="fixed inset-0 z-[1000] flex cursor-wait items-end justify-end p-4">
+          <p role="status" className="rounded border border-line bg-surface-raised px-4 py-2 text-sm font-semibold shadow">Saving…</p>
+        </div>
+      )}
+    </Store.Provider>
+  );
 }
 
-export const useData = () => useSyncExternalStore(subscribe, () => (cache ??= read()), () => seed);
-const useUserId = () => useSyncExternalStore(subscribe, () => (userCache === undefined ? (userCache = readUser()) : userCache), () => null);
-// False while the server-rendered page is being taken over, so signed-in pages do not flash "sign in".
-export const useReady = () => useSyncExternalStore(subscribe, () => true, () => false);
+export const useData = () => useContext(Store)!.data;
+export const useReady = () => true;
 
 export function useUser(): User | null {
-  const data = useData();
-  const id = useUserId();
-  return data.users.find((u) => u.id === id && u.active) ?? null;
+  const { data, userId } = useContext(Store)!;
+  return data.users.find((u) => u.id === userId) ?? null;
 }
 
-export function signIn(id: string | null) {
-  userCache = id;
+// Asks the server to make one change. The result carries the reason when it is refused.
+export async function run<K extends keyof Commands>(name: K, args: Commands[K]): Promise<Result> {
+  count(1);
   try {
-    if (id) window.localStorage.setItem(USER_KEY, id);
-    else window.localStorage.removeItem(USER_KEY);
-  } catch {}
-  emit();
-}
-
-// Applies a change to a copy of the data. A thrown error leaves the data as it was and is returned as a message.
-export function change(fn: (draft: DemoData) => void, log?: { user: string; action: string; old?: string; value?: string }): string | null {
-  const draft = structuredClone(read() === seed ? (cache ?? seed) : read());
-  try {
-    fn(draft);
-  } catch (e) {
-    return e instanceof Error ? e.message : "The change could not be saved.";
+    return await act(name, args);
+  } finally {
+    count(-1);
   }
-  if (log) draft.log.unshift({ at: new Date().toISOString(), user: log.user, action: log.action, old: log.old ?? "", value: log.value ?? "" });
-  cache = draft;
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(draft));
-  } catch {}
-  emit();
-  return null;
-}
-
-export function resetDemo() {
-  try {
-    window.localStorage.removeItem(KEY);
-  } catch {}
-  cache = seed;
-  emit();
 }

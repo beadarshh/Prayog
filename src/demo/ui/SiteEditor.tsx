@@ -1,14 +1,16 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FLOW_TEMPLATES, LAB_TYPES, SITE_TYPES, type Item, type Letter, type Site, type SiteType, type Unit } from "../data";
-import { money, nextItemId, siteLabel, slug, sortItems } from "../logic";
-import { change, useData, useUser } from "../store";
-import { Card, Field, Notice, Table, btn, btn2, download, input, readFile } from "./common";
+import { money, siteLabel, slug, sortItems } from "../logic";
+import { run, useData } from "../store";
+import { Card, Field, Notice, Table, btn, btn2, download, input, readFile, fileInput } from "./common";
+import LocationMap from "./LocationMap";
 import FlowEditor from "./FlowEditor";
+import { SiteDocUploads } from "./Safety";
 
 const UNITS: Unit[] = ["Day", "Room per night", "Person per day", "Vehicle per day"];
 const KEEP_CAPITALS = new Set(["CISF", "IAF", "AAI", "IIT", "DFI", "UAS", "RF", "EMI", "EMC", "NOIDA"]);
@@ -22,26 +24,15 @@ function NameHint({ name, onFix }: { name: string; onFix: (v: string) => void })
 
 export function NewSite() {
   const data = useData();
-  const user = useUser()!;
   const router = useRouter();
   const [f, setF] = useState({ type: "FTC" as SiteType, name: "", location: "", state: "", template: "Standard" });
   const [error, setError] = useState<string | null>(null);
   const n = data.siteCounters[f.type] + 1;
   const code = `${f.type}-${String(n).padStart(2, "0")}`;
-  function create() {
-    const err = change(
-      (d) => {
-        if (!f.name.trim() || !f.location.trim() || !f.state.trim()) throw new Error("Site name, location and State are required.");
-        d.siteCounters[f.type] = n;
-        d.sites.push({
-          code, type: f.type, name: f.name.trim(), location: f.location.trim(), state: f.state.trim(), status: "Draft", authorityUsers: [], contacts: {}, specs: {}, airspace: {}, nearby: {}, photos: [],
-          ratesApproved: false, items: [], itemCounters: { P: 0, A: 0, E: 0, S: 0 }, steps: structuredClone(FLOW_TEMPLATES[f.template]), blocked: [],
-        });
-      },
-      { user: user.name, action: "Added site", value: code },
-    );
-    if (err) setError(err);
-    else router.push(`/app/super-admin/sites/${slug(code)}`);
+  async function create() {
+    const r = await run("addSite", f);
+    if (r.error) setError(r.error);
+    else router.push(`/app/super-admin/sites/${r.value}`);
   }
   return (
     <Card title="Basic Details">
@@ -79,8 +70,71 @@ export function missingParts(s: Site): string[] {
   return out;
 }
 
+// ---------------------------------------------------------------- review
+// Everything saved for the site, part by part, so it can be checked before publishing.
+function Review({ site, onEdit }: { site: Site; onEdit: (part: number) => void }) {
+  const data = useData();
+  const lab = LAB_TYPES.includes(site.type);
+  const org = data.orgs.find((o) => o.id === site.authorityOrgId);
+  const userName = (id: string) => data.users.find((u) => u.id === id)?.name ?? id;
+  const list = (rows: [string, React.ReactNode][]) => (
+    <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[14rem_1fr]">
+      {rows.map(([label, value]) => (
+        <Fragment key={label}>
+          <dt className="text-muted">{label}</dt>
+          <dd>{value || <span className="text-muted">Not entered</span>}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
+  const section = (part: number, body: React.ReactNode) => (
+    <section className="space-y-2 border-t border-line pt-3">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-semibold text-heading">{part + 1}. {PARTS[part]}</h3>
+        <button type="button" className={btn2} aria-label={`Edit ${PARTS[part]}`} onClick={() => onEdit(part)}>Edit</button>
+      </div>
+      {body}
+    </section>
+  );
+  const images = [...site.photos.map((src, i) => [src, `Photograph ${i + 1}`]), ...(site.siteMap ? [[site.siteMap, "Site map"]] : [])];
+  return (
+    <div className="space-y-3">
+      {section(0, list([["Site type", SITE_TYPES[site.type]], ["Code", site.code], ["Site name", site.name], ["Location", site.location], ["State", site.state], ["Coordinates", site.coordinates], ["Address", site.address]]))}
+      {section(1, list([
+        ["Collaborator name", site.collaborator?.name],
+        ["Logo", site.collaborator?.logo && <img src={site.collaborator.logo} alt="Collaborator logo" className="h-12" />],
+        ["Written approval received", site.collaborator?.logoApproved ? "Yes" : "No"],
+      ]))}
+      {section(2, list([["Organisation", org?.name], ["Site Authority users", site.authorityUsers.map(userName).join(", ")], ["Contact person", site.contacts.person], ["Phone", site.contacts.phone], ["Email", site.contacts.email], ["Control room", site.contacts.controlRoom]]))}
+      {section(3, list([
+        ["Operating hours", site.specs.hours], ["Operating days", site.specs.days],
+        ...(lab ? [] : ([["Weight limit", site.specs.weight], ["Altitude limit", site.specs.altitude], ["Runway length", site.specs.runwayLength], ["Runway surface", site.specs.runwaySurface]] as [string, string | undefined][])),
+        ["Elevation", site.specs.elevation], ["Network coverage", site.specs.network],
+      ]))}
+      {section(4, lab ? <p>Not applicable to a laboratory.</p> : list([["VLOS or BVLOS", site.airspace.los], ["NOTAM requirement", site.airspace.notam]]))}
+      {section(5, <Table head={["Code", "Item", "Unit", "Rate", "Provided By", "Details", "Conflicts"]} empty="No item added." rows={sortItems(site.items).map((i) => [
+        `${site.code}/${i.id}`, i.name, i.unit, money(i.rate), [i.providedBy, i.providerName, i.providerContact].filter(Boolean).join(", "),
+        [i.padType, i.altitude, i.los, i.id.startsWith("A") ? (i.notam ? "NOTAM required" : "NOTAM not required") : "", i.quantity ? `Quantity ${i.quantity}` : ""].filter(Boolean).join(", "),
+        i.conflicts.join(", "),
+      ])} />)}
+      {section(6, <Table head={["Order", "Step", "Approver title", "Approver", "Condition", "Target days", "Document"]} empty="No approval step added." rows={site.steps.map((st, i) => [
+        i + 1, st.name, st.who, st.assignee === "authority" ? "Site Authority" : st.assignee.map(userName).join(", "),
+        st.condition === "notam" ? "Only with a NOTAM item" : "Always", st.days ?? "", st.needsDoc ? "Required" : "Not required",
+      ])} />)}
+      {section(7, images.length ? (
+        <div className="flex flex-wrap gap-3">
+          {images.map(([src, label]) => (
+            <figure key={label}><img src={src} alt={label} className="h-24 rounded border border-line" /><figcaption className="text-muted">{label}</figcaption></figure>
+          ))}
+        </div>
+      ) : <p className="text-muted">No photograph or site map added. Uploaded documents are listed in this part.</p>)}
+      {section(8, list([["Nearest airport", site.nearby.airport], ["Nearest hospital", site.nearby.hospital], ["Fire station", site.nearby.fire]]))}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- items
-const HEAD = "letter,name,unit,rate,provided_by,provider_name,provider_contact,quantity";
+const HEAD = "letter,name,unit,rate,provided_by,provider_name,provider_contact,quantity,pad_type,altitude_limit_m,flight_mode,notam_required";
 
 function parseCsv(text: string, site: Site) {
   const rows = text.trim().split(/\r?\n/).slice(1);
@@ -88,7 +142,7 @@ function parseCsv(text: string, site: Site) {
   const items: Omit<Item, "id" | "conflicts">[] = [];
   const letters: Letter[] = [];
   rows.forEach((row, i) => {
-    const [letter, name, unit, rate, by, providerName, providerContact, quantity] = (row.match(/("([^"]|"")*"|[^,]*)(,|$)/g) ?? []).map((c) => c.replace(/,$/, "").replace(/^"|"$/g, "").replace(/""/g, '"').trim());
+    const [letter, name, unit, rate, by, providerName, providerContact, quantity, padType, altitude, los, notam] = (row.match(/("([^"]|"")*"|[^,]*)(,|$)/g) ?? []).map((c) => c.replace(/,$/, "").replace(/^"|"$/g, "").replace(/""/g, '"').trim());
     const bad: string[] = [];
     if (!["P", "A", "E", "S"].includes(letter)) bad.push("letter must be P, A, E or S");
     else if (LAB_TYPES.includes(site.type) && (letter === "P" || letter === "A")) bad.push("laboratories take E and S items only");
@@ -96,40 +150,35 @@ function parseCsv(text: string, site: Site) {
     if (!UNITS.includes(unit as Unit)) bad.push(`unit must be one of ${UNITS.join(", ")}`);
     if (!rate || !(Number(rate) >= 0)) bad.push("rate must be a number");
     if (by !== "Internal" && by !== "Third Party") bad.push("provided_by must be Internal or Third Party");
+    if (letter === "P" && padType !== "Pad" && padType !== "Runway") bad.push("pad_type must be Pad or Runway");
+    if (letter === "A" && (!(Number(altitude) > 0) || (los !== "VLOS" && los !== "BVLOS"))) bad.push("airspace needs altitude_limit_m and flight_mode VLOS or BVLOS");
     if (bad.length) errors.push(`Row ${i + 2}: ${bad.join("; ")}.`);
     else {
       letters.push(letter as Letter);
-      items.push({ name, unit: unit as Unit, rate: Number(rate), providedBy: by as Item["providedBy"], providerName: providerName || undefined, providerContact: providerContact || undefined, quantity: letter === "S" ? Number(quantity) || 1 : undefined });
+      items.push({ name, unit: unit as Unit, rate: Number(rate), providedBy: by as Item["providedBy"], providerName: providerName || undefined, providerContact: providerContact || undefined, quantity: letter === "S" ? Number(quantity) || 1 : undefined, ...(letter === "P" ? { padType: padType as "Pad" | "Runway" } : {}), ...(letter === "A" ? { altitude, los: los as "VLOS" | "BVLOS", notam: notam?.toLowerCase() === "yes" } : {}) });
     }
   });
   if (!rows.length) errors.push("The file has no item rows.");
   return { errors, items, letters };
 }
 
-function addItem(site: Site, letter: Letter, item: Omit<Item, "id" | "conflicts">, conflicts: string[] = []) {
-  const id = nextItemId(site, letter);
-  site.itemCounters[letter] += 1;
-  site.items.push({ ...item, id, conflicts });
-}
-
-const BLANK = { letter: "E" as Letter, name: "", unit: "Day" as Unit, rate: "", providedBy: "Internal" as Item["providedBy"], providerName: "", providerContact: "", quantity: "1", padType: "Pad" as "Pad" | "Runway", altitude: "", los: "VLOS" as "VLOS" | "BVLOS", zone: "", notam: false, conflicts: [] as string[] };
+const BLANK = { letter: "E" as Letter, name: "", unit: "Day" as Unit, rate: "", providedBy: "Internal" as Item["providedBy"], providerName: "", providerContact: "", quantity: "1", padType: "Pad" as "Pad" | "Runway", altitude: "", los: "VLOS" as "VLOS" | "BVLOS", notam: false, conflicts: [] as string[] };
 
 function Items({ site }: { site: Site }) {
-  const user = useUser()!;
   const lab = LAB_TYPES.includes(site.type);
   const [f, setF] = useState(BLANK);
   const [errors, setErrors] = useState<string[]>([]);
-  const edit = (fn: (s: Site) => void, action: string) => change((d) => fn(d.sites.find((s) => s.code === site.code)!), { user: user.name, action });
-
-  function add() {
-    const { letter, rate, quantity, padType, altitude, los, zone, notam, conflicts, ...rest } = f;
+  async function add() {
+    const { letter, rate, quantity, padType, altitude, los, notam, conflicts, ...rest } = f;
     if (!f.name.trim() || f.rate === "" || !(Number(rate) >= 0)) return setErrors(["Name and rate are required."]);
-    edit((s) => addItem(s, letter, {
+    const item = {
       ...rest, rate: Number(rate),
       ...(letter === "S" ? { quantity: Math.max(1, Number(quantity) || 1) } : {}),
       ...(letter === "P" ? { padType } : {}),
-      ...(letter === "A" ? { altitude, los, zone, notam } : {}),
-    }, conflicts), `Added item to ${site.code}`);
+      ...(letter === "A" ? { altitude, los, notam } : {}),
+    };
+    const r = await run("addItems", { code: site.code, items: [{ letter, item, conflicts }] });
+    if (r.error) return setErrors([r.error]);
     setF(BLANK);
     setErrors([]);
   }
@@ -137,14 +186,16 @@ function Items({ site }: { site: Site }) {
   async function importCsv(file: File) {
     const result = parseCsv(await file.text(), site);
     setErrors(result.errors);
-    if (!result.errors.length) edit((s) => result.items.forEach((it, i) => addItem(s, result.letters[i], it)), `Imported items to ${site.code}`);
+    if (result.errors.length) return;
+    const r = await run("addItems", { code: site.code, items: result.items.map((item, i) => ({ letter: result.letters[i], item })) });
+    if (r.error) setErrors([r.error]);
   }
 
   return (
     <div className="space-y-3">
       <Table head={["Code", "Item", "Unit", "Rate", "Provided By", "Conflicts", ""]} empty="No item added." rows={sortItems(site.items).map((i) => [
         `${site.code}/${i.id}`, i.name, i.unit, money(i.rate), i.providedBy, i.conflicts.join(", "),
-        <button key="r" type="button" className={btn2} onClick={() => edit((s) => { s.items = s.items.filter((x) => x.id !== i.id); s.items.forEach((x) => (x.conflicts = x.conflicts.filter((c) => c !== i.id))); }, `Retired item ${site.code}/${i.id}`)}>Retire</button>,
+        <button key="r" type="button" className={btn2} onClick={async () => setErrors([(await run("retireItem", { code: site.code, id: i.id })).error ?? ""].filter(Boolean))}>Retire</button>,
       ])} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Field label="Letter">
@@ -165,9 +216,8 @@ function Items({ site }: { site: Site }) {
         {f.letter === "S" && <Field label="Quantity"><input type="number" min="1" className={input} value={f.quantity} onChange={(e) => setF({ ...f, quantity: e.target.value })} /></Field>}
         {f.letter === "P" && <Field label="Type"><select className={input} value={f.padType} onChange={(e) => setF({ ...f, padType: e.target.value as "Pad" | "Runway" })}><option>Pad</option><option>Runway</option></select></Field>}
         {f.letter === "A" && <>
-          <Field label="Altitude limit"><input className={input} value={f.altitude} onChange={(e) => setF({ ...f, altitude: e.target.value })} /></Field>
+          <Field label="Altitude limit (m)"><input type="number" min="0" step="any" className={input} value={f.altitude} onChange={(e) => setF({ ...f, altitude: e.target.value })} /></Field>
           <Field label="Flight mode"><select className={input} value={f.los} onChange={(e) => setF({ ...f, los: e.target.value as "VLOS" | "BVLOS" })}><option>VLOS</option><option>BVLOS</option></select></Field>
-          <Field label="Airspace zone"><input className={input} value={f.zone} onChange={(e) => setF({ ...f, zone: e.target.value })} /></Field>
           <Field label="NOTAM required"><select className={input} value={f.notam ? "yes" : "no"} onChange={(e) => setF({ ...f, notam: e.target.value === "yes" })}><option value="no">No</option><option value="yes">Yes</option></select></Field>
         </>}
       </div>
@@ -187,8 +237,8 @@ function Items({ site }: { site: Site }) {
       {errors.map((e) => <Notice key={e} tone="error">{e}</Notice>)}
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className={btn} onClick={add}>Add Item</button>
-        <button type="button" className={btn2} onClick={() => download("items-template.csv", `${HEAD}\r\nE,Item name,Day,1000,Internal,,,\r\n`)}>Download CSV Template</button>
-        <label className="text-sm font-semibold">Import CSV <input type="file" accept=".csv" className="text-xs" onChange={(e) => { const file = e.target.files?.[0]; if (file) importCsv(file); e.target.value = ""; }} /></label>
+        <button type="button" className={btn2} onClick={() => download("items-template.csv", `${HEAD}\r\nE,Item name,Day,1000,Internal,,,,,,,\r\n`)}>Download CSV Template</button>
+        <label className="text-sm font-semibold">Import CSV <input type="file" accept=".csv" className={fileInput} onChange={(e) => { const file = e.target.files?.[0]; if (file) importCsv(file); e.target.value = ""; }} /></label>
       </div>
     </div>
   );
@@ -206,27 +256,35 @@ export default function SiteEditor({ code }: { code: string }) {
 
 function Editor({ site }: { site: Site }) {
   const data = useData();
-  const user = useUser()!;
   const [part, setPart] = useState(0);
-  const [d, setD] = useState<Site>(() => structuredClone(site));
+  // Only what has been typed and not yet saved; everything else comes from the database.
+  const [edits, setEdits] = useState<Partial<Site>>({});
+  const d: Site = { ...site, ...edits };
+  const setD = (next: Site | ((current: Site) => Site)) =>
+    setEdits((prev) => {
+      const base = { ...site, ...prev };
+      const value = typeof next === "function" ? next(base) : next;
+      const changed = (Object.keys(value) as (keyof Site)[]).filter((k) => value[k] !== base[k]);
+      return { ...prev, ...Object.fromEntries(changed.map((k) => [k, value[k]])) };
+    });
   const [msg, setMsg] = useState<string | null>(null);
   const missing = missingParts(site);
 
-  function save(keys: (keyof Site)[]) {
-    const err = change(
-      (data) => {
-        const s = data.sites.find((x) => x.code === site.code)!;
-        for (const k of keys) Object.assign(s, { [k]: d[k] });
-      },
-      { user: user.name, action: `${PARTS[part]} of ${site.code}` },
-    );
-    setMsg(err ?? "Draft saved.");
+  async function save(keys: (keyof Site)[]) {
+    const r = await run("saveSite", { code: site.code, patch: Object.fromEntries(keys.map((k) => [k, d[k]])) });
+    if (r.error) return setMsg(r.error);
+    setEdits((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => !keys.includes(k as keyof Site))));
+    setMsg("Draft saved.");
   }
   const text = (label: string, value: string | undefined, set: (v: string) => void) => (
     <Field key={label} label={label}><input className={input} value={value ?? ""} onChange={(e) => set(e.target.value)} /></Field>
   );
   const group = (key: "contacts" | "specs" | "airspace" | "nearby", fields: [string, string][]) =>
     fields.map(([k, label]) => text(label, (d[key] as Record<string, string>)[k], (v) => setD({ ...d, [key]: { ...d[key], [k]: v } })));
+  // Measurements take a number only; the unit is in the label. Saved values come back with it ("120 m").
+  const measure = (k: "weight" | "altitude" | "runwayLength" | "elevation", label: string) => (
+    <Field key={k} label={label}><input type="number" min="0" step="any" className={input} value={d.specs[k] ? Number.parseFloat(d.specs[k]) || "" : ""} onChange={(e) => setD({ ...d, specs: { ...d.specs, [k]: e.target.value } })} /></Field>
+  );
   const collab = d.collaborator ?? { name: "", logoApproved: false };
   const saveBtn = (keys: (keyof Site)[]) => <button type="button" className={`${btn} mt-3`} onClick={() => save(keys)}>Save Draft</button>;
   const grid = "grid gap-3 sm:grid-cols-2";
@@ -258,7 +316,7 @@ function Editor({ site }: { site: Site }) {
           <div className={grid}>
             {text("Collaborator name", collab.name, (name) => setD({ ...d, collaborator: { ...collab, name } }))}
             <Field label="Logo" hint="Upload only with written approval. Do not upload a crest that contains the Ashoka emblem.">
-              <input type="file" accept="image/png,image/jpeg,image/webp" className="text-xs" onChange={async (e) => { const file = e.target.files?.[0]; if (file) { const logo = await readFile(file, 320); setD((p) => ({ ...p, collaborator: { ...(p.collaborator ?? { name: "", logoApproved: false }), logo } })); } }} />
+              <input type="file" accept="image/png,image/jpeg,image/webp" className={fileInput} onChange={async (e) => { const file = e.target.files?.[0]; if (file) { const logo = await readFile(file, 320); setD((p) => ({ ...p, collaborator: { ...(p.collaborator ?? { name: "", logoApproved: false }), logo } })); } }} />
               {collab.logo && <img src={collab.logo} alt="Collaborator logo" className="mt-2 h-12" />}
             </Field>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={collab.logoApproved} onChange={(e) => setD({ ...d, collaborator: { ...collab, logoApproved: e.target.checked } })} /> Written approval received</label>
@@ -283,12 +341,23 @@ function Editor({ site }: { site: Site }) {
           {saveBtn(["authorityOrgId", "authorityUsers", "contacts"])}
         </>}
         {part === 3 && <>
-          <div className={grid}>{group("specs", [["hours", "Operating hours"], ["days", "Operating days"], ...(LAB_TYPES.includes(d.type) ? [] : ([["weight", "Weight limit"], ["altitude", "Altitude limit"], ["runwayLength", "Runway length"], ["runwaySurface", "Runway surface"]] as [string, string][])), ["elevation", "Elevation"], ["network", "Network coverage"]])}</div>
+          <div className={grid}>
+            {group("specs", [["hours", "Operating hours"], ["days", "Operating days"]])}
+            {!LAB_TYPES.includes(d.type) && <>
+              {measure("weight", "Weight limit (kg)")}
+              {measure("altitude", "Altitude limit (m)")}
+              {measure("runwayLength", "Runway length (m)")}
+              {group("specs", [["runwaySurface", "Runway surface"]])}
+            </>}
+            {measure("elevation", "Elevation (m)")}
+            {group("specs", [["network", "Network coverage"]])}
+          </div>
           {saveBtn(["specs"])}
         </>}
         {part === 4 && (LAB_TYPES.includes(d.type) ? <p className="text-sm">Not applicable to a laboratory.</p> : <>
-          <div className={grid}>{group("airspace", [["zone", "Airspace zone"], ["los", "VLOS or BVLOS"], ["notam", "NOTAM requirement"]])}</div>
-          <p className="mt-2 text-sm text-muted">Flying areas and corridors are added as A items in part 6. Site boundary: Map not available.</p>
+          <div className={grid}>{group("airspace", [["los", "VLOS or BVLOS"], ["notam", "NOTAM requirement"]])}</div>
+          <p className="mt-2 text-sm text-muted">Flying areas and corridors are added as A items in part 6.</p>
+          <div className="mt-3"><LocationMap sites={[site]} /></div>
           {saveBtn(["airspace"])}
         </>)}
         {part === 5 && <Items site={site} />}
@@ -296,24 +365,25 @@ function Editor({ site }: { site: Site }) {
         {part === 7 && <>
           <div className={grid}>
             <Field label="Photographs" hint={`${d.photos.length} added`}>
-              <input type="file" accept="image/png,image/jpeg,image/webp" className="text-xs" onChange={async (e) => { const file = e.target.files?.[0]; if (file) { const p = await readFile(file); if (p) setD((x) => ({ ...x, photos: [...x.photos, p] })); } }} />
+              <input type="file" accept="image/png,image/jpeg,image/webp" className={fileInput} onChange={async (e) => { const file = e.target.files?.[0]; if (file) { const p = await readFile(file); if (p) setD((x) => ({ ...x, photos: [...x.photos, p] })); } }} />
             </Field>
             <Field label="Site map">
-              <input type="file" accept="image/png,image/jpeg,image/webp" className="text-xs" onChange={async (e) => { const file = e.target.files?.[0]; if (file) { const siteMap = await readFile(file); setD((x) => ({ ...x, siteMap })); } }} />
+              <input type="file" accept="image/png,image/jpeg,image/webp" className={fileInput} onChange={async (e) => { const file = e.target.files?.[0]; if (file) { const siteMap = await readFile(file); setD((x) => ({ ...x, siteMap })); } }} />
             </Field>
           </div>
-          <p className="mt-2 text-sm"><Link href="/app/super-admin/safety">Upload the SOP and safety instructions</Link></p>
           {saveBtn(["photos", "siteMap"])}
+          <div className="mt-4 space-y-4"><SiteDocUploads code={site.code} /></div>
         </>}
         {part === 8 && <>
-          <div className={grid}>{group("nearby", [["airport", "Nearest airport and distance"], ["hospital", "Nearest hospital and distance"], ["fire", "Fire station and distance"]])}</div>
+          <div className={grid}>{group("nearby", [["airport", "Nearest airport and distance (km)"], ["hospital", "Nearest hospital and distance (km)"], ["fire", "Fire station and distance (km)"]])}</div>
           {saveBtn(["nearby"])}
         </>}
         {part === 9 && (
           <div className="space-y-3 text-sm">
             {missing.length ? <Notice tone="error">Missing: {missing.join(", ")}.</Notice> : <Notice>Parts required for publishing are complete.</Notice>}
             <Link href={`/sites/${slug(site.code)}`} target="_blank" className={btn2}>Preview</Link>{" "}
-            <button type="button" className={btn} disabled={missing.length > 0 || site.status === "Published"} onClick={() => setMsg(change((x) => void (x.sites.find((s) => s.code === site.code)!.status = "Published"), { user: user.name, action: "Published site", value: site.code }) ?? "Published.")}>Publish</button>
+            <button type="button" className={btn} disabled={missing.length > 0 || site.status === "Published"} onClick={async () => setMsg((await run("setSiteStatus", { code: site.code, status: "Published" })).error ?? "Published.")}>{site.status === "Published" ? "Published" : "Publish"}</button>
+            <Review site={site} onEdit={(p) => (setPart(p), setMsg(null))} />
           </div>
         )}
         {msg && <div className="mt-3"><Notice>{msg}</Notice></div>}

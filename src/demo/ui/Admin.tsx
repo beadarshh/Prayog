@@ -3,17 +3,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { SITE_TYPES, type DemoData, type Doc, type DocTab, type Role, type Site, type SiteStatus, type SiteType } from "../data";
-import { ROLE_NAMES, currentStep, day, isOverdue, money, siteLabel, slug, sortItems, statusOf, when } from "../logic";
-import { change, useData, useUser } from "../store";
-import { Card, Field, Notice, Table, btn, btn2, download, input, readFile, toCsv } from "./common";
+import { SITE_TYPES, type DemoData, type DocTab, type Role, type Site, type SiteStatus, type SiteType } from "../data";
+import { ROLE_NAMES, currentStep, day, isOverdue, siteLabel, slug, sortItems, statusOf, today, when } from "../logic";
+import { run, useData } from "../store";
+import { Card, Field, Notice, Table, btn, btn2, download, input, toCsv } from "./common";
 import { BookingTable } from "./Bookings";
 import { OrgChanges } from "./Account";
-import { DocTable, useSiteSops } from "./Safety";
+import { DocTable, DocUpload, useSiteDocs } from "./Safety";
 import FlowEditor from "./FlowEditor";
 import { missingParts } from "./SiteEditor";
 
-const TODAY = "2026-12-22";
 const submittedAt = (b: DemoData["bookings"][number]) => b.history.find((e) => e.decision === "submitted")?.at ?? "";
 const open = (b: DemoData["bookings"][number]) => !["Declined", "Cancelled"].includes(statusOf(b));
 const count = <T,>(list: T[], key: (x: T) => string) => list.reduce<Record<string, number>>((m, x) => ((m[key(x)] = (m[key(x)] ?? 0) + 1), m), {});
@@ -21,7 +20,7 @@ const count = <T,>(list: T[], key: (x: T) => string) => list.reduce<Record<strin
 function completeness(data: DemoData, s: Site) {
   const checks: [string, boolean][] = [
     ["photographs", s.photos.length > 0],
-    ["SOP", data.docs.some((d) => d.siteCode === s.code && d.versions.length > 0)],
+    ["SOP", data.docs.some((d) => d.tab === "Site SOPs" && d.siteCode === s.code && d.versions.length > 0)],
     ["contacts", Boolean(s.contacts.phone || s.contacts.controlRoom)],
     ["approved rates", s.ratesApproved],
     ["Site Authority", s.authorityUsers.length > 0],
@@ -43,7 +42,7 @@ export function SuperDashboard() {
   const figures: [string, string | number][] = [
     ["Published sites", published.length],
     ["Draft sites", data.sites.filter((s) => s.status === "Draft").length],
-    ["Applications this month", data.bookings.filter((b) => submittedAt(b).startsWith(TODAY.slice(0, 7))).length],
+    ["Applications this month", data.bookings.filter((b) => submittedAt(b).startsWith(today().slice(0, 7))).length],
     ["Pending approval", data.bookings.filter((b) => statusOf(b) === "Pending" && currentStep(b)).length],
     ["Confirmed bookings", statuses.filter((s) => s === "Confirmed").length],
     ["Registered organisations", data.orgs.filter((o) => o.kind === "applicant").length],
@@ -55,7 +54,7 @@ export function SuperDashboard() {
     return (!from || b.from >= from) && (!state || s?.state === state) && (!type || s?.type === type);
   });
   const columns = ["Pending", "Confirmed", "Completed", "Declined", "Cancelled"];
-  const upcoming = data.bookings.filter((b) => open(b) && b.from >= TODAY && Date.parse(b.from) - Date.parse(TODAY) <= 14 * 86400000).sort((a, b) => a.from.localeCompare(b.from));
+  const upcoming = data.bookings.filter((b) => open(b) && b.from >= today() && Date.parse(b.from) - Date.parse(today()) <= 14 * 86400000).sort((a, b) => a.from.localeCompare(b.from));
   // Time from the previous event to each approval, by site and step.
   const times: Record<string, number[]> = {};
   for (const b of data.bookings)
@@ -107,8 +106,7 @@ export function SuperDashboard() {
 
 export function Proposals() {
   const data = useData();
-  const user = useUser()!;
-  const decide = (id: string, status: "Accepted" | "Declined") => change((d) => void (d.proposals.find((p) => p.id === id)!.status = status), { user: user.name, action: `${status} site data proposal` });
+  const decide = (id: string, status: "Accepted" | "Declined") => run("decideProposal", { id, status });
   return (
     <Table empty="No proposal is pending." head={["Site", "Proposed change", "By", ""]} rows={data.proposals.filter((p) => p.status === "Pending").map((p) => [
       p.siteCode, p.text, `${p.by}, ${when(p.at)}`,
@@ -119,41 +117,29 @@ export function Proposals() {
 
 export function Sites() {
   const data = useData();
-  const user = useUser()!;
   const [pending, setPending] = useState<{ code: string; status: SiteStatus } | null>(null);
   const [handling, setHandling] = useState<Record<string, "keep" | "cancel">>({});
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const upcoming = pending ? data.bookings.filter((b) => b.siteCode === pending.code && b.from >= TODAY && ["Pending", "Confirmed"].includes(statusOf(b))) : [];
+  const upcoming = pending ? data.bookings.filter((b) => b.siteCode === pending.code && b.from >= today() && ["Pending", "Confirmed"].includes(statusOf(b))) : [];
 
-  function setStatus(code: string, status: SiteStatus) {
+  async function setStatus(code: string, status: SiteStatus) {
     const site = data.sites.find((s) => s.code === code)!;
     if (status === "Published" && missingParts(site).length) return setError(`${code} cannot be published. Missing: ${missingParts(site).join(", ")}.`);
     setError(null);
-    if ((status === "Suspended" || status === "Closed") && data.bookings.some((b) => b.siteCode === code && b.from >= TODAY && ["Pending", "Confirmed"].includes(statusOf(b)))) return (setPending({ code, status }), setHandling({}));
-    change((d) => void (d.sites.find((s) => s.code === code)!.status = status), { user: user.name, action: `Status of ${code}`, old: site.status, value: status });
+    if ((status === "Suspended" || status === "Closed") && data.bookings.some((b) => b.siteCode === code && b.from >= today() && ["Pending", "Confirmed"].includes(statusOf(b)))) return (setPending({ code, status }), setHandling({}));
+    setError((await run("setSiteStatus", { code, status })).error ?? null);
   }
-  function apply() {
+  async function apply() {
     const cancelled = upcoming.filter((b) => handling[b.ref] === "cancel");
     if (upcoming.some((b) => !handling[b.ref])) return setError("State how each booking is to be handled.");
     if (cancelled.length && !reason.trim()) return setError("A reason is required to cancel a booking.");
-    change((d) => {
-      d.sites.find((s) => s.code === pending!.code)!.status = pending!.status;
-      for (const b of cancelled) d.bookings.find((x) => x.ref === b.ref)!.history.push({ step: "cancelled", decision: "cancelled", userId: user.id, role: "Super Admin", at: new Date().toISOString(), remarks: reason.trim() });
-    }, { user: user.name, action: `${pending!.status} ${pending!.code}`, value: `${cancelled.length} booking(s) cancelled` });
+    const r = await run("setSiteStatus", { code: pending!.code, status: pending!.status, cancel: cancelled.map((b) => b.ref), reason });
+    if (r.error) return setError(r.error);
     setPending(null);
     setError(null);
   }
-  function duplicate(source: Site) {
-    change((d) => {
-      const n = ++d.siteCounters[source.type];
-      const code = `${source.type}-${String(n).padStart(2, "0")}`;
-      d.sites.push({
-        code, type: source.type, name: `Copy of ${source.name}`, location: "To be updated", state: source.state, status: "Draft", authorityUsers: [], contacts: {}, specs: {}, airspace: {}, nearby: {}, photos: [], ratesApproved: false,
-        items: structuredClone(source.items), itemCounters: { ...source.itemCounters }, steps: structuredClone(source.steps), blocked: [],
-      });
-    }, { user: user.name, action: "Duplicated site", value: source.code });
-  }
+  const duplicate = async (source: Site) => setError((await run("duplicateSite", { code: source.code })).error ?? null);
 
   return (
     <>
@@ -187,16 +173,15 @@ export function Sites() {
 
 export function ItemRates() {
   const data = useData();
-  const user = useUser()!;
   return (
     <>
       {data.sites.map((s) => (
         <Card key={s.code} title={siteLabel(s)} actions={
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.ratesApproved} onChange={(e) => change((d) => void (d.sites.find((x) => x.code === s.code)!.ratesApproved = e.target.checked), { user: user.name, action: `Rates approved for ${s.code}`, value: e.target.checked ? "Yes" : "No" })} /> Rates approved</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={s.ratesApproved} onChange={(e) => run("approveRates", { code: s.code, value: e.target.checked })} /> Rates approved</label>
         }>
           <Table head={["Code", "Item", "Unit", "Provided By", "Rate (₹)"]} empty="No item added." rows={sortItems(s.items).map((i) => [
             `${s.code}/${i.id}`, i.name, i.unit, i.providedBy,
-            <input key="r" type="number" min="0" aria-label={`Rate of ${s.code}/${i.id}`} className={`${input} w-28`} defaultValue={i.rate} onBlur={(e) => { const rate = Number(e.target.value); if (rate !== i.rate && rate >= 0) change((d) => void (d.sites.find((x) => x.code === s.code)!.items.find((x) => x.id === i.id)!.rate = rate), { user: user.name, action: `Rate of ${s.code}/${i.id}`, old: money(i.rate), value: money(rate) }); }} />,
+            <input key="r" type="number" min="0" aria-label={`Rate of ${s.code}/${i.id}`} className={`${input} w-28`} defaultValue={i.rate} onBlur={(e) => { const rate = Number(e.target.value); if (rate !== i.rate && rate >= 0) run("setRate", { code: s.code, id: i.id, rate }); }} />,
           ])} />
         </Card>
       ))}
@@ -220,23 +205,13 @@ export function Flows() {
 
 export function Users() {
   const data = useData();
-  const user = useUser()!;
-  const [f, setF] = useState({ name: "", email: "", role: "approver" as Role });
+  const [f, setF] = useState({ name: "", email: "", role: "approver" as Role, password: "" });
   const [error, setError] = useState<string | null>(null);
-  function update(id: string, patch: { role?: Role; active?: boolean }) {
-    setError(change((d) => {
-      const u = d.users.find((x) => x.id === id)!;
-      const losing = u.role === "superadmin" && u.active && (patch.active === false || (patch.role && patch.role !== "superadmin"));
-      if (losing && d.users.filter((x) => x.role === "superadmin" && x.active).length < 2) throw new Error("The last active Super Admin cannot be removed or downgraded.");
-      Object.assign(u, patch);
-    }, { user: user.name, action: `Changed user ${data.users.find((u) => u.id === id)?.name}`, value: JSON.stringify(patch) }));
-  }
-  function add() {
-    setError(change((d) => {
-      if (!f.name.trim() || !/^\S+@\S+\.\S+$/.test(f.email)) throw new Error("Name and a valid email are required.");
-      d.users.push({ id: `u${Date.now()}`, name: f.name.trim(), email: f.email, role: f.role, designation: "", mobile: "", active: true });
-    }, { user: user.name, action: "Added user", value: `${f.name}, ${ROLE_NAMES[f.role]}` }));
-    setF({ ...f, name: "", email: "" });
+  const update = async (id: string, patch: { role?: Role; active?: boolean }) => setError((await run("updateUser", { id, ...patch })).error ?? null);
+  async function add() {
+    const r = await run("addUser", f);
+    setError(r.error ?? null);
+    if (!r.error) setF({ ...f, name: "", email: "", password: "" });
   }
   const roles = Object.entries(ROLE_NAMES) as [Role, string][];
   return (
@@ -253,6 +228,7 @@ export function Users() {
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Name"><input className={input} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
           <Field label="Email"><input className={input} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+          <Field label="Password (at least 8 characters)"><input type="password" autoComplete="new-password" className={input} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
           <Field label="Role"><select className={input} value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>{roles.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
         </div>
         <button type="button" className={`${btn} mt-3`} onClick={add}>Add User</button>
@@ -261,47 +237,16 @@ export function Users() {
   );
 }
 
-// Upload form for common documents (Super Admin) and Site SOPs (Super Admin or the Site Authority of the site).
-export function DocUpload({ docs }: { docs: Doc[] }) {
-  const user = useUser()!;
-  const [id, setId] = useState(docs[0]?.id ?? "");
-  const [f, setF] = useState({ version: "", issued: TODAY, authority: "" });
-  const [file, setFile] = useState<File | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
-  const doc = docs.find((d) => d.id === id) ?? docs[0];
-  async function upload() {
-    if (!doc || !file || !f.version.trim() || !f.authority.trim()) return setMsg("Document, version, issuing authority and file are required.");
-    const data = await readFile(file);
-    setMsg(change((d) => {
-      let target = d.docs.find((x) => x.id === doc.id);
-      if (!target) d.docs.push((target = { ...doc, versions: [] }));
-      target.versions.push({ ...f, file: file.name, data });
-    }, { user: user.name, action: `Uploaded ${doc.title}`, value: `Version ${f.version}` }) ?? "Uploaded. Earlier versions are kept.");
-  }
-  return (
-    <div className="space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Document"><select className={input} value={doc?.id} onChange={(e) => setId(e.target.value)}>{docs.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}</select></Field>
-        <Field label="Version"><input className={input} value={f.version} onChange={(e) => setF({ ...f, version: e.target.value })} /></Field>
-        <Field label="Date of issue"><input type="date" className={input} value={f.issued} onChange={(e) => setF({ ...f, issued: e.target.value })} /></Field>
-        <Field label="Issuing authority"><input className={input} value={f.authority} onChange={(e) => setF({ ...f, authority: e.target.value })} /></Field>
-        <Field label="File (PDF)"><input type="file" accept=".pdf" className="text-xs" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></Field>
-      </div>
-      {msg && <Notice>{msg}</Notice>}
-      <button type="button" className={btn} onClick={upload}>Upload</button>
-      {doc && doc.versions.length > 1 && <p className="text-sm text-muted">Earlier versions: {doc.versions.slice(0, -1).map((v) => `${v.version} (${v.issued})`).join(", ")}</p>}
-    </div>
-  );
-}
-
 export function SafetyAdmin() {
   const data = useData();
-  const sops = useSiteSops();
+  const sops = useSiteDocs("Site SOPs");
+  const instructions = useSiteDocs("Site Instructions");
   const tabs: DocTab[] = ["Before the Test", "During the Test", "Emergency", "Laboratories and Special Ranges"];
   return (
     <>
-      <Card title="Upload"><DocUpload docs={[...data.docs.filter((d) => d.tab !== "Site SOPs"), ...sops]} /></Card>
+      <Card title="Upload"><DocUpload docs={[...data.docs.filter((d) => tabs.includes(d.tab)), ...instructions, ...sops]} /></Card>
       {tabs.map((t) => <Card key={t} title={t}><DocTable docs={data.docs.filter((d) => d.tab === t)} /></Card>)}
+      <Card title="Site Safety Instructions"><DocTable docs={instructions} /></Card>
       <Card title="Site SOPs"><DocTable docs={sops} /></Card>
     </>
   );
@@ -342,23 +287,22 @@ export function Reports() {
 
 export function Settings() {
   const data = useData();
-  const user = useUser()!;
   const [notice, setNotice] = useState(data.settings.notice);
   return (
     <>
       <Card title="Portal Settings">
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={data.settings.internalItemsFree} onChange={(e) => change((d) => void (d.settings.internalItemsFree = e.target.checked), { user: user.name, action: "internal_items_free", value: String(e.target.checked) })} /> Internal items are free (internal_items_free)</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={data.settings.internalItemsFree} onChange={(e) => run("saveSetting", { key: "internal_items_free", value: e.target.checked })} /> Internal items are free (internal_items_free)</label>
         <div className="mt-3 space-y-2">
           <Field label="Notice bar text"><input className={input} value={notice} onChange={(e) => setNotice(e.target.value)} /></Field>
-          <button type="button" className={btn} onClick={() => change((d) => void (d.settings.notice = notice.trim()), { user: user.name, action: "Notice bar", old: data.settings.notice, value: notice })}>Save Notice</button>
+          <button type="button" className={btn} onClick={() => run("saveSetting", { key: "notice_text", value: notice.trim() })}>Save Notice</button>
         </div>
       </Card>
       <Card title="Facility Cards on the Home Page">
         <div className="space-y-3">
-          {data.cards.map((c, i) => (
+          {data.cards.map((c) => (
             <div key={c.type} className="grid items-end gap-2 sm:grid-cols-[1fr_auto]">
-              <Field label={c.title}><input className={input} defaultValue={c.text} onBlur={(e) => e.target.value !== c.text && change((d) => void (d.cards[i].text = e.target.value), { user: user.name, action: `Card text ${c.title}`, old: c.text, value: e.target.value })} /></Field>
-              <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" checked={c.hidden} onChange={(e) => change((d) => void (d.cards[i].hidden = e.target.checked), { user: user.name, action: `${e.target.checked ? "Hid" : "Showed"} card ${c.title}` })} /> Hidden</label>
+              <Field label={c.title}><input className={input} defaultValue={c.text} onBlur={(e) => e.target.value !== c.text && run("saveCard", { type: c.type, text: e.target.value })} /></Field>
+              <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" checked={c.hidden} onChange={(e) => run("saveCard", { type: c.type, hidden: e.target.checked })} /> Hidden</label>
             </div>
           ))}
         </div>

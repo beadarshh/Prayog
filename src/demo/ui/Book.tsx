@@ -3,9 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import type { Booking } from "../data";
-import { dayCount, flowFor, money, priceLine, siteLabel, slug, sortItems, unavailable } from "../logic";
-import { change, useData, useUser } from "../store";
+import { LAB_TYPES } from "../data";
+import { addDays, dayCount, money, priceLine, siteLabel, slug, sortItems, today, unavailable } from "../logic";
+import { run, useData, useUser } from "../store";
 import { Card, Field, Notice, Table, btn, input } from "./common";
 
 export default function Book() {
@@ -15,53 +15,38 @@ export default function Book() {
   const param = useSearchParams().get("site");
   const sites = data.sites.filter((s) => s.status === "Published");
   const [code, setCode] = useState(() => sites.find((s) => slug(s.code) === param)?.code ?? sites[0]?.code);
-  const [slot, setSlot] = useState({ from: "2027-01-15", to: "2027-01-15", start: "09:00", end: "17:00" });
+  const [slot, setSlot] = useState(() => {
+    const from = addDays(today(), 14);
+    return { from, to: from, start: "09:00", end: "17:00" };
+  });
   const [picked, setPicked] = useState<Record<string, number>>({});
   const [systemIds, setSystems] = useState<string[]>([]);
   const [purpose, setPurpose] = useState("");
   const [agreed, setAgreed] = useState(false);
+  const [height, setHeight] = useState("");
+  const [mode, setMode] = useState("VLOS");
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const site = sites.find((s) => s.code === code);
   if (!site) return <p className="text-sm">No sites listed at present.</p>;
   const free = data.settings.internalItemsFree;
-  const validSlot = slot.from && slot.to && `${slot.from}T${slot.start}` < `${slot.to}T${slot.end}`;
+  const slotError =
+    slot.from && slot.from < today() ? "The slot cannot start in the past." : slot.from && slot.to && `${slot.from}T${slot.start}` < `${slot.to}T${slot.end}` ? null : "The end of the slot must be after its start.";
+  const validSlot = !slotError;
   const lines = sortItems(site.items).filter((i) => picked[i.id]).map((i) => priceLine(i, picked[i.id], slot, free));
   const total = lines.reduce((n, l) => n + l.amount, 0);
   const sop = data.docs.find((d) => d.tab === "Site SOPs" && d.siteCode === site.code)?.versions.at(-1);
   const mine = data.systems.filter((s) => s.orgId === user.orgId);
 
-  function submit() {
-    let ref = "";
-    const now = new Date().toISOString();
-    const err = change(
-      (d) => {
-        const s = d.sites.find((x) => x.code === code);
-        if (!s || s.status !== "Published") throw new Error("This Test Site does not accept applications.");
-        if (!lines.length) throw new Error("Select at least one item to continue.");
-        if (!validSlot) throw new Error("The end of the slot must be after its start.");
-        // All items are checked before any is reserved.
-        for (const l of lines) {
-          const why = unavailable(d, s, l.itemId, l.qty, slot);
-          if (why) throw new Error(why);
-        }
-        const org = d.orgs.find((o) => o.id === user.orgId)!;
-        d.serial += 1;
-        ref = `${s.code.replace("-", "")}-${now.slice(2, 4)}${now.slice(5, 7)}-${String(d.serial).padStart(4, "0")}`;
-        const booking: Booking = {
-          ref, siteCode: s.code, orgId: org.id, userId: user.id, systemIds, ...slot, purpose,
-          lines, total,
-          flow: flowFor(s, lines.map((l) => l.itemId)),
-          history: [{ step: "submitted", decision: "submitted", userId: user.id, role: "Applicant", at: now }],
-          orgSnapshot: { name: org.name, pan: org.pan, gstin: org.gstin, address: org.address },
-          safety: { at: now, sopVersion: sop?.version ?? null },
-        };
-        d.bookings.unshift(booking);
-      },
-      { user: user.name, action: `Submitted application for ${code}` },
-    );
-    if (err) setError(err);
-    else router.push(`/app/bookings/${ref}`);
+  const flightSite = !LAB_TYPES.includes(site.type);
+
+  async function submit() {
+    setBusy(true);
+    const r = await run("submit", { code: site!.code, ...slot, picked, systemIds, purpose, height: Number(height), mode, agreed });
+    setBusy(false);
+    if (r.error) setError(r.error);
+    else router.push(`/app/bookings/${r.value}`);
   }
 
   return (
@@ -77,12 +62,25 @@ export default function Book() {
               </select>
             </Field>
           </div>
-          <Field label="From date"><input type="date" className={input} min="2026-12-22" value={slot.from} onChange={(e) => setSlot({ ...slot, from: e.target.value, to: e.target.value > slot.to ? e.target.value : slot.to })} /></Field>
+          <Field label="From date"><input type="date" className={input} min={today()} value={slot.from} onChange={(e) => setSlot({ ...slot, from: e.target.value, to: e.target.value > slot.to ? e.target.value : slot.to })} /></Field>
           <Field label="To date"><input type="date" className={input} min={slot.from} value={slot.to} onChange={(e) => setSlot({ ...slot, to: e.target.value })} /></Field>
           <Field label="Start time"><input type="time" className={input} value={slot.start} onChange={(e) => setSlot({ ...slot, start: e.target.value })} /></Field>
           <Field label="End time"><input type="time" className={input} value={slot.end} onChange={(e) => setSlot({ ...slot, end: e.target.value })} /></Field>
         </div>
-        {!validSlot && <Notice tone="error">The end of the slot must be after its start.</Notice>}
+        {flightSite && (
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <Field label="Maximum flying height (m)" hint={site.specs.altitude ? `Limit at this Test Site: ${site.specs.altitude}` : "Limit at this Test Site: To be updated"}>
+              <input type="number" min="1" className={input} value={height} onChange={(e) => (setHeight(e.target.value), setError(null))} />
+            </Field>
+            <Field label="Flight mode">
+              <select className={input} value={mode} onChange={(e) => (setMode(e.target.value), setError(null))}>
+                <option>VLOS</option>
+                <option>BVLOS</option>
+              </select>
+            </Field>
+          </div>
+        )}
+        {slotError && <Notice tone="error">{slotError}</Notice>}
       </Card>
 
       <Card title="Items">
@@ -139,7 +137,7 @@ export default function Book() {
           </label>
           {!lines.length && <Notice>Select at least one item to continue.</Notice>}
           {error && <Notice tone="error">{error}</Notice>}
-          <button type="button" className={btn} disabled={!lines.length || !agreed || !validSlot} onClick={submit}>Submit Application</button>
+          <button type="button" className={btn} disabled={busy || !lines.length || !agreed || !validSlot || (flightSite && !height)} onClick={submit}>Submit Application</button>
         </div>
       </Card>
     </div>

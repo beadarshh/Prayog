@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { LuArrowDown, LuBuilding2, LuCalendarClock, LuCircleCheck, LuFileText, LuListChecks, LuUserCheck } from "react-icons/lu";
 import { Page } from "./Frame";
 import { Card, Field, input } from "./common";
 import { SafetyDocs } from "./Safety";
@@ -15,20 +16,42 @@ export function About() {
   );
 }
 
+// The six steps as a flow: down the page on small screens; on wide screens left to right, then back right to left.
+const PROCEDURE = [
+  { icon: LuBuilding2, title: "Organisation Registration", text: "The organisation registers with its PAN and adds its systems." },
+  { icon: LuCalendarClock, title: "Test Site and Slot", text: "A Test Site, date and time are selected." },
+  { icon: LuListChecks, title: "Items", text: "At least one Item of the Test Site is selected." },
+  { icon: LuFileText, title: "Application", text: "The safety declaration is accepted and one application is submitted." },
+  { icon: LuUserCheck, title: "Approval", text: "The application passes through the approval steps of the Test Site." },
+  { icon: LuCircleCheck, title: "Payment and Confirmation", text: "Any amount payable is paid. The booking is then confirmed." },
+];
+
+const right = "lg:left-full lg:top-1/2 lg:ml-2 lg:mt-0 lg:-translate-y-1/2 lg:translate-x-0 lg:-rotate-90";
+const left = "lg:left-auto lg:right-full lg:top-1/2 lg:mr-2 lg:mt-0 lg:-translate-y-1/2 lg:translate-x-0 lg:rotate-90";
+// Where each step sits on wide screens, and which way the arrow to the next one points.
+const LAYOUT = [
+  { place: "lg:col-start-1 lg:row-start-1", arrow: right },
+  { place: "lg:col-start-2 lg:row-start-1", arrow: right },
+  { place: "lg:col-start-3 lg:row-start-1", arrow: "" },
+  { place: "lg:col-start-3 lg:row-start-2", arrow: left },
+  { place: "lg:col-start-2 lg:row-start-2", arrow: left },
+  { place: "lg:col-start-1 lg:row-start-2", arrow: "" },
+];
+
 export function Procedure() {
-  const steps = [
-    ["Organisation Registration", "The organisation registers with its PAN and adds its systems."],
-    ["Test Site and Slot", "A Test Site, date and time are selected."],
-    ["Items", "At least one Item of the Test Site is selected."],
-    ["Application", "The safety declaration is accepted and one application is submitted."],
-    ["Approval", "The application passes through the approval steps of the Test Site."],
-    ["Payment and Confirmation", "Any amount payable is paid. The booking is then confirmed."],
-  ];
   return (
     <Page title="Booking Procedure">
-      <ol className="space-y-3">
-        {steps.map(([h, t], i) => (
-          <li key={h}><h2 className="font-bold text-heading">{i + 1}. {h}</h2><p>{t}</p></li>
+      <ol className="grid grid-cols-1 gap-10 lg:grid-cols-3">
+        {PROCEDURE.map(({ icon: Icon, title, text }, i) => (
+          <li key={title} className={`relative flex flex-col items-center rounded border border-line bg-surface-raised p-5 text-center ${LAYOUT[i].place}`}>
+            <span className="flex size-14 items-center justify-center rounded-full bg-accent text-white">
+              <Icon aria-hidden className="size-7" />
+            </span>
+            <span className="mt-3 text-sm font-semibold text-muted">Step {i + 1}</span>
+            <h2 className="font-bold text-heading">{title}</h2>
+            <p className="mt-1 text-sm">{text}</p>
+            {i < PROCEDURE.length - 1 && <LuArrowDown aria-hidden className={`absolute left-1/2 top-full mt-2 size-6 -translate-x-1/2 text-muted ${LAYOUT[i].arrow}`} />}
+          </li>
         ))}
       </ol>
     </Page>

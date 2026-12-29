@@ -2,13 +2,12 @@
 
 import { useState } from "react";
 import { FLOW_TEMPLATES, type Site, type Step } from "../data";
-import { change, useData, useUser } from "../store";
+import { run, useData } from "../store";
 import { Field, Notice, btn, btn2, input } from "./common";
 
 // The approval steps of one site. Changes apply to new applications only, as each application keeps its own copy.
 export default function FlowEditor({ site }: { site: Site }) {
   const data = useData();
-  const user = useUser()!;
   const [steps, setSteps] = useState<Step[]>(() => structuredClone(site.steps));
   const [msg, setMsg] = useState<string | null>(null);
   const approvers = data.users.filter((u) => u.role === "approver" && u.active);
@@ -18,17 +17,9 @@ export default function FlowEditor({ site }: { site: Site }) {
     [next[i], next[i + by]] = [next[i + by], next[i]];
     setSteps(next);
   };
-  function save() {
-    const err = change(
-      (d) => {
-        if (!steps.length) throw new Error("A flow must have at least one approval step.");
-        if (steps.some((s) => !s.name.trim() || !s.who.trim() || (s.assignee !== "authority" && !s.assignee.length))) throw new Error("Each step needs a name, an approver title and an approver.");
-        if (steps.every((s) => s.condition === "notam")) throw new Error("At least one step must apply to every application.");
-        d.sites.find((s) => s.code === site.code)!.steps = steps;
-      },
-      { user: user.name, action: `Approval flow of ${site.code}`, old: site.steps.map((s) => s.name).join(" > "), value: steps.map((s) => s.name).join(" > ") },
-    );
-    setMsg(err ?? "Saved. The flow applies to new applications.");
+  async function save() {
+    const r = await run("saveFlow", { code: site.code, steps });
+    setMsg(r.error ?? "Saved. The flow applies to new applications.");
   }
   return (
     <div className="space-y-3">

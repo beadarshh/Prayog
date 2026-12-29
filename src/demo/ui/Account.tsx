@@ -3,10 +3,10 @@
 
 import { useState } from "react";
 import { classForWeight, classLabel, DRONE_CATEGORIES } from "@/config/drone";
-import type { Org, OrgChange } from "../data";
-import { GSTIN_RE, PAN_RE, ROLE_NAMES, canAct, canSee, statusText, when } from "../logic";
-import { change, useData, useUser } from "../store";
-import { Card, Field, Notice, Table, btn, btn2, input, readFile } from "./common";
+import type { Org } from "../data";
+import { ROLE_NAMES, canAct, canSee, statusText, when } from "../logic";
+import { run, useData, useUser } from "../store";
+import { Card, Field, Notice, Table, btn, btn2, input, readFile, fileInput } from "./common";
 import { BookingTable } from "./Bookings";
 
 export function Dashboard() {
@@ -52,17 +52,9 @@ export function Profile() {
   const user = useUser()!;
   const [f, setF] = useState({ name: user.name, designation: user.designation, mobile: user.mobile, email: user.email });
   const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
-  function save() {
-    const err = change(
-      (d) => {
-        if (!f.name.trim()) throw new Error("Name is required.");
-        if (!/^\d{10}$/.test(f.mobile)) throw new Error("Mobile number must have 10 digits.");
-        if (!/^\S+@\S+\.\S+$/.test(f.email)) throw new Error("Enter a valid email address.");
-        Object.assign(d.users.find((u) => u.id === user.id)!, f);
-      },
-      { user: user.name, action: "Updated My Profile", old: `${user.name}, ${user.mobile}`, value: `${f.name}, ${f.mobile}` },
-    );
-    setMsg(err ? { tone: "error", text: err } : { tone: "info", text: "Saved." });
+  async function save() {
+    const r = await run("updateProfile", f);
+    setMsg(r.error ? { tone: "error", text: r.error } : { tone: "info", text: r.value ?? "Saved." });
   }
   return (
     <Card>
@@ -94,35 +86,18 @@ export function Organisation() {
   const org = data.orgs.find((o) => o.id === user.orgId);
   const [form, setForm] = useState<Org | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [files, setFiles] = useState<{ name: string; data: string }[]>([]);
   if (!org) return <p className="text-sm">No organisation is linked to this user.</p>;
   const pending = data.orgChanges.filter((c) => c.orgId === org.id && c.status === "Pending");
 
-  function save() {
+  async function save() {
     const f = form!;
-    const err = change(
-      (d) => {
-        const o = d.orgs.find((x) => x.id === user.orgId)!;
-        if (!f.name.trim() || !f.address.trim() || !f.authorisedPerson.trim()) throw new Error("Name, address and authorised person are required.");
-        if (!PAN_RE.test(f.pan)) throw new Error("PAN must be 10 characters, for example AABCS2345B.");
-        if (f.gstin && !GSTIN_RE.test(f.gstin)) throw new Error("GSTIN must be 15 characters, for example 29AABCS2345B1Z9.");
-        if (!/^\S+@\S+\.\S+$/.test(f.email)) throw new Error("Enter a valid contact email.");
-        if (!/^\d{10}$/.test(f.phone)) throw new Error("Contact phone must have 10 digits.");
-        const now = new Date().toISOString();
-        for (const [k, label] of ORG_FIELDS) {
-          if (f[k] === o[k]) continue;
-          d.log.unshift({ at: now, user: user.name, action: `${label} of ${o.name}`, old: o[k], value: f[k] });
-          if ((APPROVAL_FIELDS as readonly string[]).includes(k)) {
-            const field = k as OrgChange["field"];
-            d.orgChanges = d.orgChanges.filter((c) => !(c.orgId === o.id && c.field === field && c.status === "Pending"));
-            d.orgChanges.unshift({ id: `c${Date.now()}-${k}`, orgId: o.id, field, old: o[k], value: f[k], by: user.name, at: now, status: "Pending" });
-          } else o[k] = f[k];
-        }
-        o.logo = f.logo;
-        o.documents = f.documents;
-      },
-    );
-    setError(err);
-    if (!err) setForm(null);
+    const fields = Object.fromEntries(ORG_FIELDS.map(([k]) => [k, f[k]])) as Record<(typeof ORG_FIELDS)[number][0], string>;
+    const r = await run("saveOrganisation", { fields, logo: f.logo?.startsWith("data:") ? f.logo : undefined, documents: files });
+    setError(r.error ?? null);
+    if (r.error) return;
+    setForm(null);
+    setFiles([]);
   }
 
   return (
@@ -152,10 +127,10 @@ export function Organisation() {
               </Field>
             ))}
             <Field label="Organisation logo">
-              <input type="file" accept="image/png,image/jpeg,image/webp" className="text-xs" onChange={async (e) => { const file = e.target.files?.[0]; if (file) { const logo = await readFile(file, 320); setForm((p) => p && { ...p, logo }); } }} />
+              <input type="file" accept="image/png,image/jpeg,image/webp" className={fileInput} onChange={async (e) => { const file = e.target.files?.[0]; if (file) { const logo = await readFile(file, 320); setForm((p) => p && { ...p, logo }); } }} />
             </Field>
-            <Field label="Upload document" hint={form.documents.join(", ")}>
-              <input type="file" className="text-xs" onChange={(e) => { const file = e.target.files?.[0]; if (file) setForm({ ...form, documents: [...form.documents, file.name] }); }} />
+            <Field label="Upload document" hint={[...form.documents, ...files.map((x) => x.name)].join(", ")}>
+              <input type="file" accept=".pdf,image/png,image/jpeg" className={fileInput} onChange={async (e) => { const file = e.target.files?.[0]; if (!file) return; const data = await readFile(file); if (data) setFiles((list) => [...list, { name: file.name, data }]); else setError("The file is too large. The limit is 3 MB."); }} />
             </Field>
           </div>
           {error && <Notice tone="error">{error}</Notice>}
@@ -171,17 +146,7 @@ export function Organisation() {
 
 export function OrgChanges() {
   const data = useData();
-  const user = useUser()!;
-  function decide(id: string, status: "Approved" | "Declined") {
-    change(
-      (d) => {
-        const c = d.orgChanges.find((x) => x.id === id)!;
-        c.status = status;
-        if (status === "Approved") d.orgs.find((o) => o.id === c.orgId)![c.field] = c.value;
-      },
-      { user: user.name, action: `${status} organisation change` },
-    );
-  }
+  const decide = (id: string, status: "Approved" | "Declined") => run("decideOrgChange", { id, status });
   return (
     <Table
       empty="No change is pending."
@@ -215,9 +180,9 @@ export function Systems() {
   const [f, setF] = useState({ name: "", category: "Rotorcraft", weight: "" });
   const kg = Number(f.weight);
   const mine = data.systems.filter((s) => s.orgId === user.orgId);
-  function add() {
-    change((d) => void d.systems.push({ id: `d${Date.now()}`, orgId: user.orgId!, name: f.name.trim(), category: f.category, weightKg: kg }), { user: user.name, action: "Added system", value: f.name });
-    setF({ ...f, name: "", weight: "" });
+  async function add() {
+    const r = await run("addSystem", { name: f.name, category: f.category, weightKg: kg });
+    if (!r.error) setF({ ...f, name: "", weight: "" });
   }
   return (
     <>

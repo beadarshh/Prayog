@@ -6,6 +6,8 @@ import type { GeoJSONSource, Map as MapLibreMap, MapMouseEvent, StyleSpecificati
 import type { Feature, FeatureCollection, Point } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useMapFrame } from "./MapFrame";
+import { basemapStyle, maxZoomFor, type Basemap } from "./basemaps";
+import indiaBoundary from "./indiaBoundary.json";
 import { boundsOf, kindInfo, ITEM_KINDS, type ItemGeometry, type PolygonGeometry } from "@/lib/site-model";
 
 // A map where an owner marks the site: boundary, flying area, pads and items. Click to draw; the finished
@@ -55,6 +57,8 @@ type Props = {
   zones?: FeatureCollection | null;
   points?: MapPoint[];
   onPointClick?: (id: string) => void;
+  /** How close to zoom when the dots are all at one place. */
+  pointZoom?: number;
 };
 
 type LngLat = [number, number];
@@ -73,41 +77,25 @@ const INDIA_VIEW: [LngLat, LngLat] = [
 // The bundler cannot find MapLibre's worker by itself, so it is served from /public (see scripts/copy-map-worker.mjs).
 maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
 
-const rasterStyle = (tiles: string[], attribution: string, maxzoom: number): StyleSpecification => ({
-  version: 8,
-  sources: { base: { type: "raster", tiles, tileSize: 256, attribution, maxzoom } },
-  layers: [{ id: "base", type: "raster", source: "base" }],
-});
+// What the map shows before any background has downloaded: a plain sheet, with India's outline added on top.
+const BLANK_STYLE: StyleSpecification = { version: 8, sources: {}, layers: [{ id: "blank", type: "background", paint: { "background-color": "#eef1f4" } }] };
 
-const STYLES: Record<"street" | "satellite", StyleSpecification> = {
-  street: rasterStyle(
-    ["a", "b", "c"].map((s) => `https://${s}.tile.openstreetmap.org/{z}/{x}/{y}.png`),
-    "© OpenStreetMap contributors",
-    19
-  ),
-  // Satellite pictures with a second layer on top that draws state borders and the names of states, towns and roads.
-  satellite: {
-    version: 8,
-    sources: {
-      base: {
-        type: "raster",
-        tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
-        tileSize: 256,
-        attribution: "Imagery © Esri, Maxar, Earthstar Geographics",
-        maxzoom: 19,
-      },
-      labels: {
-        type: "raster",
-        tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"],
-        tileSize: 256,
-        maxzoom: 19,
-      },
+// The sources this file adds itself. They and their layers are kept when the background changes.
+const OWN_SOURCES = ["india-boundary", "airspace-zones", "site-points", "site-boundary", "site-area", "flight-area", "site-items", "site-draft"];
+
+// Swaps the background in place: the old picture, the outline and the site stay on screen until the new one is here.
+const showBasemap = (map: MapLibreMap, basemap: Basemap) => {
+  map.setMaxZoom(maxZoomFor(basemap));
+  map.setStyle(basemapStyle(basemap, document.documentElement.classList.contains("dark")), {
+    diff: true,
+    transformStyle: (previous, next) => {
+      if (!previous) return next;
+      const sources = { ...next.sources };
+      for (const id of OWN_SOURCES) if (previous.sources[id]) sources[id] = previous.sources[id];
+      const own = previous.layers.filter((l) => "source" in l && OWN_SOURCES.includes(l.source as string));
+      return { ...next, sources, layers: [...next.layers, ...own] };
     },
-    layers: [
-      { id: "base", type: "raster", source: "base" },
-      { id: "labels", type: "raster", source: "labels" },
-    ],
-  },
+  });
 };
 
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -208,6 +196,13 @@ export default function SiteMap(props: Props) {
     map.addSource("site-items", { type: "geojson", data: EMPTY });
     map.addSource("site-draft", { type: "geojson", data: EMPTY });
 
+    // India's national boundary, over the street and satellite maps alike. The same file and line as UDAI's
+    // IndiaBoundary.tsx, with fixed colours so it looks the same in light and dark. The file is built into the
+    // map's own code, so there is nothing more to download before it can be drawn.
+    map.addSource("india-boundary", { type: "geojson", data: indiaBoundary as unknown as FeatureCollection });
+    map.addLayer({ id: "india-boundary-glow", type: "line", source: "india-boundary", paint: { "line-color": "#595A5A", "line-width": 4, "line-opacity": 0.18, "line-blur": 4 } });
+    map.addLayer({ id: "india-boundary-line", type: "line", source: "india-boundary", paint: { "line-color": "#595A5A", "line-width": 1.5, "line-opacity": 0.85 } });
+
     // Airspace sits underneath the site.
     const zoneColour = ["match", ["get", "zone"], "red", "#dc2626", "yellow", "#eab308", "#64748b"] as unknown as string;
     map.addLayer({ id: "zones-fill", type: "fill", source: "airspace-zones", paint: { "fill-color": zoneColour, "fill-opacity": 0.2 } });
@@ -306,10 +301,9 @@ export default function SiteMap(props: Props) {
   // Create the map once.
   useEffect(() => {
     if (!containerRef.current) return;
-    const first = propsRef.current;
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: STYLES[first.basemap],
+      style: BLANK_STYLE,
       bounds: INDIA_VIEW,
       maxBounds: INDIA_BOUNDS,
       minZoom: 2,
@@ -331,6 +325,8 @@ export default function SiteMap(props: Props) {
     map.on("style.load", () => {
       addLayers();
     });
+    // Only once the outline is on the map is the background asked for.
+    map.once("style.load", () => showBasemap(map, propsRef.current.basemap));
 
     map.on("click", (e: MapMouseEvent) => {
       const p = propsRef.current;
@@ -428,7 +424,7 @@ export default function SiteMap(props: Props) {
     const map = mapRef.current;
     if (!map || lastBasemap.current === props.basemap) return;
     lastBasemap.current = props.basemap;
-    map.setStyle(STYLES[props.basemap], { diff: false });
+    showBasemap(map, props.basemap);
   }, [props.basemap]);
 
   // Show the whole site, or all the sites on the map, or India when there is nothing to show.
@@ -442,7 +438,7 @@ export default function SiteMap(props: Props) {
     } else if (points && points.length > 0) {
       const lngs = points.map((pt) => pt.lng);
       const lats = points.map((pt) => pt.lat);
-      map.fitBounds([Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)], { padding: 60, maxZoom: 9, duration });
+      map.fitBounds([Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)], { padding: 60, maxZoom: propsRef.current.pointZoom ?? 9, duration });
     } else {
       map.fitBounds(INDIA_VIEW, { padding: 10, duration });
     }

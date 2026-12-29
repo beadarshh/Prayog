@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { SITE_TYPES, type SiteType } from "../data";
 import { siteLabel, slug } from "../logic";
-import { useData } from "../store";
-import { Page } from "./Frame";
+import { useData, useUser } from "../store";
+import { Dash, Page } from "./Frame";
+import LocationMap from "./LocationMap";
 import { Field, btn, input } from "./common";
 
 export function SiteList({ initialType = "" }: { initialType?: string }) {
@@ -32,6 +33,7 @@ export function SiteList({ initialType = "" }: { initialType?: string }) {
         </Field>
       </div>
       {!sites.length && <p className="text-sm text-muted">No sites listed at present.</p>}
+      {sites.length > 0 && <LocationMap sites={sites} openOnClick />}
       <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {sites.map((s) => (
           <li key={s.code} className="flex flex-col rounded border border-line bg-surface-raised p-4">
@@ -40,7 +42,7 @@ export function SiteList({ initialType = "" }: { initialType?: string }) {
             <p className="text-sm">{s.name}{s.sample ? " (sample data)" : ""}</p>
             {s.status === "Suspended" && <p className="mt-1 text-sm font-semibold">Suspended. Applications are not accepted.</p>}
             <p className="mt-3 flex-1 text-sm text-muted">{data.settings.internalItemsFree ? "Internal items free. Third Party items charged." : "All items charged at the listed rates."}</p>
-            <Link href={`/sites/${slug(s.code)}`} className={`${btn} mt-3 self-start`}>View Test Site</Link>
+            <Link href={`/sites/${slug(s.code)}`} target="_blank" rel="noopener" className={`${btn} mt-3 self-start`}>View Test Site</Link>
           </li>
         ))}
       </ul>
@@ -54,5 +56,7 @@ function Filtered() {
 }
 
 export default function Sites({ children }: { children?: React.ReactNode }) {
-  return <Page title="Test Sites">{children ?? <Filtered />}</Page>;
+  const user = useUser();
+  const Wrap = user ? Dash : Page;
+  return <Wrap title="Test Sites">{children ?? <Filtered />}</Wrap>;
 }

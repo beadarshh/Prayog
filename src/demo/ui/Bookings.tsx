@@ -2,26 +2,32 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import type { Booking, DemoData, Event } from "../data";
+import { classForWeight, classLabel } from "@/config/drone";
+import type { Booking, DemoData } from "../data";
+import type { Result } from "../server/actions";
 import { ROLE_NAMES, canAct, canSee, currentStep, day, isOverdue, money, siteLabel, statusOf, statusText, when } from "../logic";
-import { change, useData, useUser } from "../store";
-import { Card, Field, Notice, Table, btn, btn2, input, readFile } from "./common";
+import { run, useData, useUser } from "../store";
+import { Card, Field, Notice, Table, btn, btn2, input, readFile, fileInput } from "./common";
+import LocationMap from "./LocationMap";
+import Details from "./Details";
 import Tracker from "./Tracker";
 
 export function BookingTable({ bookings, data, empty = "No bookings." }: { bookings: Booking[]; data: DemoData; empty?: string }) {
   return (
     <Table
       empty={empty}
-      head={["Reference", "Test Site", "Organisation", "Date", "Amount", "Status"]}
+      head={["Reference", "Test Site", "Organisation", "Applied by", "Date", "Amount", "Status", ""]}
       rows={bookings.map((b) => {
         const s = data.sites.find((x) => x.code === b.siteCode);
         return [
           <Link key="r" href={`/app/bookings/${b.ref}`} className="font-semibold">{b.ref}</Link>,
           s ? siteLabel(s) : b.siteCode,
           b.orgSnapshot.name,
+          b.applicant?.name ?? "",
           day(b.from),
           money(b.total),
           <span key="s">{statusText(b)}{isOverdue(b) ? " (Overdue)" : ""}</span>,
+          <Link key="v" href={`/app/bookings/${b.ref}`} className={btn2} aria-label={`View application ${b.ref}`}>View</Link>,
         ];
       })}
     />
@@ -56,6 +62,7 @@ export function BookingDetail({ reference }: { reference: string }) {
   const [reason, setReason] = useState("");
   const [decisionRef, setDecisionRef] = useState("");
   const [file, setFile] = useState("");
+  const [decisionDate, setDecisionDate] = useState("");
   const [assignee, setAssignee] = useState("");
   const [error, setError] = useState<string | null>(null);
   const booking = data.bookings.find((b) => b.ref === reference);
@@ -68,42 +75,15 @@ export function BookingDetail({ reference }: { reference: string }) {
   const isStaff = user.role === "admin" || user.role === "superadmin";
   const paid = booking.history.some((e) => e.decision === "paid");
 
-  function act(event: Omit<Event, "at" | "userId">, action: string) {
-    setError(
-      change(
-        (d) => {
-          const b = d.bookings.find((x) => x.ref === reference)!;
-          // The rules are checked again against the stored booking, in case it changed in another tab.
-          if ((event.decision === "approved" || event.decision === "declined") && (currentStep(b)?.id !== event.step || !canAct(user, b, d.sites.find((s) => s.code === b.siteCode)))) throw new Error("This step is no longer open to this user.");
-          if (["declined", "cancelled", "completed"].includes(statusOf(b).toLowerCase())) throw new Error("This booking is closed.");
-          b.history.push({ ...event, userId: user.id, at: new Date().toISOString() });
-        },
-        { user: user.name, action: `${action} ${reference}`, value: event.remarks },
-      ),
-    );
-    setReason("");
+  async function perform(change: Promise<Result>) {
+    setError(null);
+    const r = await change;
+    if (r.error) setError(r.error);
+    else setReason("");
   }
 
   function decide(decision: "approved" | "declined") {
-    if (!step) return;
-    if (decision === "declined" && !reason.trim()) return setError("A reason is required to decline.");
-    if (decision === "approved" && step.needsDoc && !file) return setError("A document is required for this step.");
-    const extra = [decisionRef && `Reference ${decisionRef}`, file && `Document ${file}`].filter(Boolean).join(". ");
-    act({ step: step.id, decision, role: step.who, remarks: decision === "declined" ? reason.trim() : extra }, decision === "approved" ? "Approved step of" : "Declined");
-  }
-
-  function reassign() {
-    if (!assignee || !step) return;
-    setError(
-      change(
-        (d) => {
-          const b = d.bookings.find((x) => x.ref === reference)!;
-          b.flow.find((s) => s.id === step.id)!.assignee = [assignee];
-          b.history.push({ step: step.id, decision: "reassigned", userId: user.id, role: "Super Admin", at: new Date().toISOString(), remarks: d.users.find((u) => u.id === assignee)?.name });
-        },
-        { user: user.name, action: `Reassigned approver of ${reference}`, value: data.users.find((u) => u.id === assignee)?.name },
-      ),
-    );
+    if (step) perform(run("decide", { ref: reference, stepId: step.id, decision, reference: decisionRef, decisionDate, reason, document: file }));
   }
 
   const systems = data.systems.filter((s) => booking.systemIds.includes(s.id));
@@ -116,15 +96,45 @@ export function BookingDetail({ reference }: { reference: string }) {
       </p>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="order-2 space-y-4 lg:order-1">
+          <Card title="Organisation Applying">
+            <Details
+              rows={[
+                ["Organisation", booking.orgSnapshot.name],
+                ["PAN", booking.orgSnapshot.pan],
+                ["GSTIN", booking.orgSnapshot.gstin],
+                ["Registered address", booking.orgSnapshot.address],
+                ["Authorised person", booking.contact?.person],
+                ["Contact email", booking.contact?.email],
+                ["Contact phone", booking.contact?.phone],
+                ["Website", booking.contact?.website],
+              ]}
+            />
+          </Card>
+          <Card title="Application Filled By">
+            <Details
+              rows={[
+                ["Name", booking.applicant?.name],
+                ["Designation", booking.applicant?.designation],
+                ["Email", booking.applicant?.email],
+                ["Mobile number", booking.applicant?.mobile],
+                ["Submitted on", when(booking.history.find((e) => e.decision === "submitted")?.at)],
+              ]}
+            />
+          </Card>
           <Card title="Booking Details">
-            <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              <div><dt className="font-semibold">Test Site</dt><dd>{site ? `${siteLabel(site)}. ${site.name}` : booking.siteCode}</dd></div>
-              <div><dt className="font-semibold">Slot</dt><dd>{day(booking.from)} {booking.start} to {day(booking.to)} {booking.end}</dd></div>
-              <div><dt className="font-semibold">Organisation</dt><dd>{booking.orgSnapshot.name}<br />PAN {booking.orgSnapshot.pan}<br />{booking.orgSnapshot.address}</dd></div>
-              <div><dt className="font-semibold">Systems</dt><dd>{systems.map((s) => s.name).join(", ") || "None"}</dd></div>
-              <div><dt className="font-semibold">Purpose</dt><dd>{booking.purpose || "Not stated"}</dd></div>
-              <div><dt className="font-semibold">Safety declaration</dt><dd>{booking.safety.at ? when(booking.safety.at) : "Not recorded"}. SOP version: {booking.safety.sopVersion ?? "none issued"}</dd></div>
-            </dl>
+            <Details
+              rows={[
+                ["Test Site", site ? `${siteLabel(site)}. ${site.name}` : booking.siteCode],
+                ["Slot", `${day(booking.from)} ${booking.start} to ${day(booking.to)} ${booking.end}`],
+                ...(booking.height ? ([["Maximum flying height", `${booking.height} m`], ["Flight mode", booking.mode]] as [string, string | undefined][]) : []),
+                ["Purpose of testing", booking.purpose || "Not stated"],
+                ["Safety declaration accepted", booking.safety.at ? when(booking.safety.at) : "Not recorded"],
+                ["Site SOP version", booking.safety.sopVersion ?? "None issued"],
+              ]}
+            />
+          </Card>
+          <Card title="Systems">
+            <Table empty="No system was added to this application." head={["Name", "Category", "Take-off weight", "Class"]} rows={systems.map((s) => [s.name, s.category, `${s.weightKg} kg`, classLabel(classForWeight(s.weightKg))])} />
           </Card>
           <Card title="Items">
             <Table head={["Item", "Provided By", "Quantity", "Rate", "Amount"]} rows={booking.lines.map((l) => [`${booking.siteCode}/${l.itemId} ${l.name}`, l.providedBy, `${l.qty} × ${l.units} (${l.unit})`, money(l.rate), money(l.amount)])} />
@@ -147,8 +157,9 @@ export function BookingDetail({ reference }: { reference: string }) {
               <div className="space-y-3">
                 <Field label="Reference number (optional)"><input className={input} value={decisionRef} onChange={(e) => setDecisionRef(e.target.value)} /></Field>
                 <Field label={step.needsDoc ? "Document (required)" : "Document (optional)"}>
-                  <input type="file" className="text-xs" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { await readFile(f); setFile(f.name); } }} />
+                  <input type="file" className={fileInput} onChange={async (e) => { const f = e.target.files?.[0]; if (f) setFile((await readFile(f)) ?? ""); }} />
                 </Field>
+                <Field label="Date of decision (outside agency, optional)"><input type="date" className={input} value={decisionDate} onChange={(e) => setDecisionDate(e.target.value)} /></Field>
                 <Field label="Reason (required to decline)"><textarea className={input} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
                 <div className="flex gap-2">
                   <button type="button" className={btn} onClick={() => decide("approved")}>Approve</button>
@@ -158,15 +169,15 @@ export function BookingDetail({ reference }: { reference: string }) {
             </Card>
           )}
           {!step && status === "Pending" && !paid && (isAuthority || isStaff) && (
-            <button type="button" className={btn} onClick={() => act({ step: "payment", decision: "paid", role: ROLE_NAMES[user.role] }, "Recorded payment for")}>Record Payment of {money(booking.total)}</button>
+            <button type="button" className={btn} onClick={() => perform(run("recordPayment", { ref: reference }))}>Record Payment of {money(booking.total)}</button>
           )}
           {status === "Confirmed" && isAuthority && (
-            <button type="button" className={btn} onClick={() => act({ step: "completed", decision: "completed", role: "Site Authority" }, "Marked test completed for")}>Mark Test Completed</button>
+            <button type="button" className={btn} onClick={() => perform(run("complete", { ref: reference }))}>Mark Test Completed</button>
           )}
           {user.role === "applicant" && (status === "Pending" || status === "Confirmed") && (
             <Card title="Cancellation">
               <Field label="Reason"><input className={input} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-              <button type="button" className={`${btn2} mt-2`} onClick={() => (reason.trim() ? act({ step: "cancelled", decision: "cancelled", role: "Applicant", remarks: reason.trim() }, "Cancelled") : setError("A reason is required to cancel."))}>Cancel Booking</button>
+              <button type="button" className={`${btn2} mt-2`} onClick={() => perform(run("cancel", { ref: reference, reason }))}>Cancel Booking</button>
             </Card>
           )}
           {user.role === "superadmin" && step && (
@@ -177,10 +188,10 @@ export function BookingDetail({ reference }: { reference: string }) {
                   <option key={u.id} value={u.id}>{u.name} ({ROLE_NAMES[u.role]})</option>
                 ))}
               </select>
-              <button type="button" className={`${btn2} mt-2`} disabled={!assignee} onClick={reassign}>Assign</button>
+              <button type="button" className={`${btn2} mt-2`} disabled={!assignee} onClick={() => perform(run("reassign", { ref: reference, userId: assignee }))}>Assign</button>
             </Card>
           )}
-          <p className="flex h-28 items-center justify-center rounded bg-surface-alt text-sm text-muted">Map not available</p>
+          <LocationMap sites={data.sites.filter((s) => s.code === booking.siteCode)} />
         </aside>
       </div>
     </div>

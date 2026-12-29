@@ -12,7 +12,8 @@
     "db:migrate": "node --env-file=.env.local scripts/db-migrate.mjs",
     "db:reset": "node --env-file=.env.local scripts/db-reset.mjs",
     "db:schema": "node --env-file=.env.local scripts/db-reset.mjs --schema-only",
-    "db:seed": "node --env-file=.env.local scripts/db-reset.mjs --seed-only"
+    "db:seed": "node --env-file=.env.local scripts/db-reset.mjs --seed-only",
+    "db:prayog": "node --env-file=.env.local --experimental-strip-types scripts/prayog-load.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
