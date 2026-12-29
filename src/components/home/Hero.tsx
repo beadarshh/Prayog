@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 type Slide = {
-  image: string | null;
+  image: string;
   alt: string;
   position: string;
   title: string;
@@ -15,9 +15,9 @@ type Slide = {
 
 const slides: Slide[] = [
   {
-    image: null,
-    alt: "",
-    position: "object-[center_40%]",
+    image: "/images/hero.jpg",
+    alt: "A fixed-wing drone and clouds against a blue sky",
+    position: "object-[62%_40%]",
     title: "Book Test Ranges and Laboratories",
     text: "Apply for a Test Site, items and time slot in one application. Bookings are confirmed after all approvals for the Test Site are complete.",
     cta: { label: "View Test Sites", href: "/sites" },
@@ -33,7 +33,7 @@ const slides: Slide[] = [
   {
     image: "/images/hero-3.jpg",
     alt: "A fixed-wing drone close up against clouds",
-    position: "object-right",
+    position: "object-[35%_center]",
     title: "Organisation Registration",
     text: "Registration of the organisation and its systems is required before an application.",
     cta: { label: "Register", href: "/register" },
@@ -77,8 +77,15 @@ export default function Hero() {
             aria-hidden={i !== index}
             className={`absolute inset-0 transition-opacity duration-700 ${i === index ? "opacity-100" : "opacity-0"}`}
           >
-            {/* Neutral placeholder until DFI supplies a photograph. Only the slide on screen loads its image. */}
-            {s.image && i === index && <Image src={s.image} alt={s.alt} fill sizes="100vw" className={`object-cover ${s.position}`} />}
+            <Image
+              src={s.image}
+              alt={s.alt}
+              fill
+              loading={i === 0 ? "eager" : "lazy"}
+              fetchPriority={i === 0 ? "high" : "auto"}
+              sizes="100vw"
+              className={`object-cover ${s.position}`}
+            />
             <div className="absolute inset-0 bg-gradient-to-r from-gov-navy/90 via-gov-navy/55 to-transparent" />
             <div className="relative page-container flex h-full flex-col justify-start px-4 pb-16 pt-8 text-white sm:justify-center sm:pb-10 sm:pt-0">
               <h2 className="max-w-2xl text-2xl font-semibold leading-tight sm:text-3xl md:text-4xl">{s.title}</h2>

@@ -9,6 +9,18 @@ export const fileInput =
   "max-w-full text-sm font-normal text-muted file:mr-3 file:cursor-pointer file:rounded file:border file:border-solid file:border-accent file:bg-surface-raised file:px-4 file:py-2 file:text-sm file:font-semibold file:text-link hover:file:bg-surface-alt";
 export const input = "w-full rounded border border-line bg-surface-raised px-3 py-2 text-sm text-ink";
 
+// Covers the page while the server works, so it is clear something is happening and nothing is pressed twice.
+export function Busy({ label }: { label: string }) {
+  return (
+    <div className="fixed inset-0 z-[1000] flex cursor-wait items-center justify-center bg-black/40 p-4">
+      <p role="status" className="flex items-center gap-3 rounded-lg border border-line bg-surface-raised px-6 py-4 text-sm font-semibold text-ink shadow-lg">
+        <span aria-hidden="true" className="h-6 w-6 animate-spin rounded-full border-[3px] border-line border-t-accent" />
+        {label}
+      </p>
+    </div>
+  );
+}
+
 export function Card({ title, children, actions, id }: { title?: string; children: ReactNode; actions?: ReactNode; id?: string }) {
   return (
     <section id={id} className="rounded border border-line bg-surface-raised p-4">
@@ -33,15 +45,16 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
   );
 }
 
-export function Table({ head, rows, empty = "No data" }: { head: string[]; rows: ReactNode[][]; empty?: string }) {
+// `cols` adds classes to a column, to set its width or alignment.
+export function Table({ head, rows, empty = "No data", cols = [] }: { head: string[]; rows: ReactNode[][]; empty?: string; cols?: string[] }) {
   if (!rows.length) return <p className="text-sm text-muted">{empty}</p>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full border-collapse text-left text-sm">
         <thead>
           <tr>
-            {head.map((h) => (
-              <th key={h} className="border-b-2 border-line px-2 py-2 font-semibold text-heading">
+            {head.map((h, i) => (
+              <th key={h} className={`border-b-2 border-line px-2 py-2 font-semibold text-heading ${cols[i] ?? ""}`}>
                 {h}
               </th>
             ))}
@@ -49,9 +62,9 @@ export function Table({ head, rows, empty = "No data" }: { head: string[]; rows:
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={i} className="align-top">
+            <tr key={i} className="align-top last:*:border-b-0">
               {r.map((c, j) => (
-                <td key={j} className="border-b border-line px-2 py-2">
+                <td key={j} className={`border-b border-line px-2 py-2 ${cols[j] ?? ""}`}>
                   {c}
                 </td>
               ))}

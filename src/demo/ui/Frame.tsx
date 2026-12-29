@@ -1,8 +1,9 @@
 "use client";
 
 import { Suspense, type ReactNode } from "react";
+import { useFormStatus } from "react-dom";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import TopBar from "@/components/shell/TopBar";
 import Header, { type Collaborator } from "@/components/shell/Header";
 import Navbar from "@/components/shell/Navbar";
@@ -11,13 +12,30 @@ import type { Role } from "../data";
 import { ROLE_NAMES } from "../logic";
 import { logout } from "../server/actions";
 import { useData, useReady, useUser } from "../store";
-import { btn } from "./common";
+import { Busy, btn } from "./common";
 
 const small = "rounded bg-gov-navy px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white no-underline hover:bg-gov-deep";
 
+function LogoutPress({ className }: { className: string }) {
+  const { pending } = useFormStatus();
+  return (
+    <>
+      <button type="submit" disabled={pending} className={className}>
+        Logout
+      </button>
+      {pending && <Busy label="Signing out…" />}
+    </>
+  );
+}
+
+const LogoutButton = ({ className }: { className: string }) => (
+  <form action={logout}>
+    <LogoutPress className={className} />
+  </form>
+);
+
 function Account() {
   const user = useUser();
-  const router = useRouter();
   if (!user)
     return (
       <>
@@ -35,9 +53,7 @@ function Account() {
       <Link href="/app/dashboard" className={small}>
         Dashboard
       </Link>
-      <button type="button" className={small} onClick={async () => (await logout(), router.push("/"))}>
-        Logout
-      </button>
+      <LogoutButton className={small} />
     </>
   );
 }
@@ -93,7 +109,6 @@ export function Dash({ title, roles, children }: { title: string; roles?: Role[]
   const user = useUser();
   const ready = useReady();
   const path = usePathname();
-  const router = useRouter();
   const allowed = user && (!roles || roles.includes(user.role));
   return (
     <div className="flex min-h-dvh flex-col bg-surface-alt md:h-dvh md:overflow-hidden">
@@ -116,9 +131,7 @@ export function Dash({ title, roles, children }: { title: string; roles?: Role[]
             <div className="mt-4 border-t border-white/10 px-3 pt-3 md:mt-auto">
               <p className="truncate text-[13px] font-semibold">{user.name}</p>
               <p className="text-[11px] text-blue-100/80">{ROLE_NAMES[user.role]}</p>
-              <button type="button" className="mt-2 w-full rounded border border-white/40 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-white hover:bg-white/10" onClick={async () => (await logout(), router.push("/"))}>
-                Logout
-              </button>
+              <LogoutButton className="mt-2 w-full rounded border border-white/40 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-white hover:bg-white/10" />
             </div>
           </nav>
         )}

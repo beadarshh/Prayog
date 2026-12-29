@@ -157,10 +157,11 @@ export function Sites() {
         </Card>
       )}
       <Card>
-        <Table head={["Site", "Name", "Status", "Actions"]} rows={data.sites.map((s) => [
-          siteLabel(s), s.name,
-          <select key="s" aria-label={`Status of ${s.code}`} className={input} value={s.status} onChange={(e) => setStatus(s.code, e.target.value as SiteStatus)}>{["Draft", "Published", "Suspended", "Closed"].map((x) => <option key={x}>{x}</option>)}</select>,
-          <span key="a" className="flex flex-wrap gap-2">
+        {/* Code, status and actions take only what they need; name and location share the rest. */}
+        <Table head={["Code", "Name", "Location", "Status", "Actions"]} cols={["w-px whitespace-nowrap align-middle", "align-middle", "align-middle", "w-px align-middle", "w-px whitespace-nowrap align-middle"]} rows={data.sites.map((s) => [
+          s.code, s.name, s.location === s.state ? s.state : `${s.location}, ${s.state}`,
+          <select key="s" aria-label={`Status of ${s.code}`} className={`${input} min-w-36`} value={s.status} onChange={(e) => setStatus(s.code, e.target.value as SiteStatus)}>{["Draft", "Published", "Suspended", "Closed"].map((x) => <option key={x}>{x}</option>)}</select>,
+          <span key="a" className="flex gap-2">
             <Link href={`/app/super-admin/sites/${slug(s.code)}`} className={btn2}>Edit</Link>
             <Link href={`/sites/${slug(s.code)}`} className={btn2}>Preview</Link>
             <button type="button" className={btn2} onClick={() => duplicate(s)}>Duplicate</button>

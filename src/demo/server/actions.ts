@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { authClient } from "./auth";
 import type { Commands } from "./commands";
 import { UploadRefused, saveFile } from "./files";
@@ -80,6 +81,7 @@ export async function act(name: keyof Commands, args: unknown): Promise<Result> 
 }
 
 // Signs the current session into Prayog, finishing a registration that was waiting for email confirmation.
+// On success it redirects, so the next page comes back in the same response.
 async function enter(supabase: Client): Promise<Result> {
   let result = await call(supabase, "signedIn", {});
   if (result.error) {
@@ -92,7 +94,8 @@ async function enter(supabase: Client): Promise<Result> {
     if (result.error) await supabase.auth.signOut({ scope: "local" });
   }
   revalidatePath("/", "layout");
-  return result;
+  if (result.error) return result;
+  redirect(result.value === "super_admin" ? "/app/super-admin" : "/app/dashboard");
 }
 
 export async function login(email: string, password: string): Promise<Result> {
@@ -105,6 +108,7 @@ export async function login(email: string, password: string): Promise<Result> {
 export async function logout() {
   await (await authClient()).auth.signOut({ scope: "local" });
   revalidatePath("/", "layout");
+  redirect("/");
 }
 
 export async function register(form: { org: string; pan: string; name: string; email: string; mobile: string; password: string }): Promise<Result> {

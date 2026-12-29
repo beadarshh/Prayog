@@ -326,16 +326,16 @@ function Editor({ site }: { site: Site }) {
         {part === 2 && <>
           <div className={grid}>
             <Field label="Organisation">
-              <select className={input} value={d.authorityOrgId ?? ""} onChange={(e) => setD({ ...d, authorityOrgId: e.target.value || undefined })}>
+              <select className={input} value={d.authorityOrgId ?? ""} onChange={(e) => setD({ ...d, authorityOrgId: e.target.value || undefined, authorityUsers: e.target.value ? d.authorityUsers : [] })}>
                 <option value="">To be updated</option>
                 {data.orgs.filter((o) => o.kind === "authority").map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
               </select>
             </Field>
-            <fieldset className="text-sm"><legend className="font-semibold">Named users</legend>
+            {d.authorityOrgId ? <fieldset className="text-sm"><legend className="font-semibold">Named users</legend>
               {authorities.map((u) => (
                 <label key={u.id} className="flex items-center gap-2"><input type="checkbox" checked={d.authorityUsers.includes(u.id)} onChange={(e) => setD({ ...d, authorityUsers: e.target.checked ? [...d.authorityUsers, u.id] : d.authorityUsers.filter((x) => x !== u.id) })} /> {u.name}</label>
               ))}
-            </fieldset>
+            </fieldset> : <div className="hidden sm:block" />}
             {group("contacts", [["person", "Contact person"], ["phone", "Phone"], ["email", "Email"], ["controlRoom", "Control room"]])}
           </div>
           {saveBtn(["authorityOrgId", "authorityUsers", "contacts"])}

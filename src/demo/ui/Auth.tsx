@@ -1,25 +1,24 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
 import AuthLayout from "@/components/auth/AuthLayout";
 import { DEMO_LOGINS } from "../data";
 import { login, register } from "../server/actions";
-import { Field, Notice, btn, btn2, input } from "./common";
+import { Busy, Field, Notice, btn, btn2, input } from "./common";
 
 export function Login() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  async function submit(e: React.FormEvent) {
+  // Stays true until the dashboard is on screen, not only until the server answers.
+  const [busy, start] = useTransition();
+  function submit(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
-    const r = await login(email, password);
-    setBusy(false);
-    if (r.error) return setError(r.error);
-    router.push(r.value === "super_admin" ? "/app/super-admin" : "/app/dashboard");
+    setError(null);
+    start(async () => {
+      const r = await login(email, password);
+      if (r?.error) setError(r.error);
+    });
   }
   return (
     <AuthLayout title="Login" subtitle="Sign in with registered email and password.">
@@ -29,6 +28,7 @@ export function Login() {
         {error && <Notice tone="error">{error}</Notice>}
         <button type="submit" disabled={busy} className={`${btn} w-full`}>Login</button>
       </form>
+      {busy && <Busy label="Signing in…" />}
       <div className="mt-6">
         <p className="text-sm font-semibold">Demo accounts</p>
         <p className="text-xs text-muted">Select a role to fill in its email. The password is given by the organiser.</p>
@@ -43,15 +43,17 @@ export function Login() {
 }
 
 export function Register() {
-  const router = useRouter();
   const [f, setF] = useState({ org: "", pan: "", name: "", email: "", mobile: "", password: "" });
   const [error, setError] = useState<string | null>(null);
-  async function submit(e: React.FormEvent) {
+  const [busy, start] = useTransition();
+  function submit(e: React.FormEvent) {
     e.preventDefault();
-    const r = await register(f);
-    if (r.error) return setError(r.error);
-    if (r.value === "confirm") return setError("A confirmation link has been sent to the email address. Open it, then sign in.");
-    router.push("/app/dashboard");
+    setError(null);
+    start(async () => {
+      const r = await register(f);
+      if (r?.error) setError(r.error);
+      else if (r?.value === "confirm") setError("A confirmation link has been sent to the email address. Open it, then sign in.");
+    });
   }
   const labels = { org: "Organisation name", pan: "PAN", name: "Contact name", email: "Email", mobile: "Mobile number", password: "Password (at least 8 characters)" };
   return (
@@ -63,8 +65,9 @@ export function Register() {
           </Field>
         ))}
         {error && <Notice tone="error">{error}</Notice>}
-        <button type="submit" className={`${btn} w-full`}>Register</button>
+        <button type="submit" disabled={busy} className={`${btn} w-full`}>Register</button>
       </form>
+      {busy && <Busy label="Creating the account…" />}
     </AuthLayout>
   );
 }
