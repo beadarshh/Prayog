@@ -1,12 +1,16 @@
 import type { LayerSpecification, StyleSpecification } from "maplibre-gl";
 
-// The same basemaps as UDAI. Street (its "Default"): Carto Voyager, or Dark Matter in dark mode. Satellite: Esri World
-// Imagery with labels, roads and borders from OpenFreeMap. Copied from UDAI's src/lib/basemaps.ts and satellite-style.ts.
+// Default: OpenFreeMap's Liberty style (OpenStreetMap data), free with no key, account or usage limit. Satellite: Esri
+// World Imagery with labels, roads and borders from OpenFreeMap, copied from UDAI's src/lib/satellite-style.ts.
 
 export type Basemap = "street" | "satellite";
 
-// Esri serves no sharper imagery than this in many places, so the satellite view stops here.
-export const maxZoomFor = (basemap: Basemap) => (basemap === "satellite" ? 17.4 : 22);
+// Satellite stops where Esri's imagery runs out in many places. The street map's data goes to zoom 14 and is drawn
+// enlarged beyond that, so it is stopped before it becomes bare.
+export const maxZoomFor = (basemap: Basemap) => (basemap === "satellite" ? 17.4 : 18);
+
+// The style's own disputed borders are left out, so only the India boundary layer shows there.
+export const HIDDEN_LAYERS = ["boundary_disputed"];
 
 // Vector label layers rendered on top of satellite imagery.
 // These are standard OpenMapTiles-schema layers styled for
@@ -227,8 +231,8 @@ const VECTOR_LABEL_LAYERS = [
     },
 ] as unknown as LayerSpecification[];
 
-export function basemapStyle(basemap: Basemap, dark: boolean): string | StyleSpecification {
-  if (basemap === "street") return `https://basemaps.cartocdn.com/gl/${dark ? "dark-matter" : "voyager"}-gl-style/style.json`;
+export function basemapStyle(basemap: Basemap): string | StyleSpecification {
+  if (basemap === "street") return "https://tiles.openfreemap.org/styles/liberty";
   return {
     version: 8,
     glyphs: "https://fonts.openmaptiles.org/{fontstack}/{range}.pbf",

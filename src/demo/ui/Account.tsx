@@ -8,6 +8,7 @@ import { ROLE_NAMES, canAct, canSee, statusText, when } from "../logic";
 import { run, useData, useUser } from "../store";
 import { Card, Field, Notice, Table, btn, btn2, input, readFile, fileInput } from "./common";
 import { BookingTable } from "./Bookings";
+import { changePassword } from "../server/actions";
 
 export function Dashboard() {
   const data = useData();
@@ -48,6 +49,38 @@ export function Dashboard() {
   );
 }
 
+function Password() {
+  const [f, setF] = useState({ current: "", next: "", again: "" });
+  const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (f.next !== f.again) return setMsg({ tone: "error", text: "The two new passwords do not match." });
+    setBusy(true);
+    const r = await changePassword(f.current, f.next);
+    setBusy(false);
+    setMsg(r.error ? { tone: "error", text: r.error } : { tone: "info", text: r.value! });
+    if (!r.error) setF({ current: "", next: "", again: "" });
+  }
+  return (
+    <Card title="Password">
+      <form onSubmit={save}>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {([["current", "Current password", "current-password"], ["next", "New password (at least 8 characters)", "new-password"], ["again", "New password again", "new-password"]] as const).map(([k, label, auto]) => (
+            <Field key={k} label={label}>
+              <input type="password" required autoComplete={auto} className={input} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
+            </Field>
+          ))}
+        </div>
+        <div className="mt-3 space-y-2">
+          {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+          <button type="submit" disabled={busy} className={btn}>Change Password</button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
 export function Profile() {
   const user = useUser()!;
   const [f, setF] = useState({ name: user.name, designation: user.designation, mobile: user.mobile, email: user.email });
@@ -57,6 +90,7 @@ export function Profile() {
     setMsg(r.error ? { tone: "error", text: r.error } : { tone: "info", text: r.value ?? "Saved." });
   }
   return (
+    <>
     <Card>
       <p className="mb-3 text-sm text-muted">Role: {ROLE_NAMES[user.role]}</p>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -71,6 +105,8 @@ export function Profile() {
         <button type="button" className={btn} onClick={save}>Save</button>
       </div>
     </Card>
+    <Password />
+    </>
   );
 }
 
@@ -162,14 +198,43 @@ export function OrgChanges() {
   );
 }
 
+const NO_ORG = { name: "", pan: "", gstin: "", address: "", authorisedPerson: "", email: "", phone: "", website: "" };
+
+function NewAuthority() {
+  const [f, setF] = useState(NO_ORG);
+  const [msg, setMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+  async function add() {
+    const r = await run("addOrganisation", { fields: f });
+    setMsg(r.error ? { tone: "error", text: r.error } : { tone: "info", text: "Organisation added." });
+    if (!r.error) setF(NO_ORG);
+  }
+  return (
+    <Card title="New Site Authority Organisation">
+      <div className="grid gap-3 sm:grid-cols-2">
+        {ORG_FIELDS.map(([k, label]) => (
+          <Field key={k} label={label}>
+            <input className={input} value={f[k]} onChange={(e) => setF({ ...f, [k]: k === "pan" || k === "gstin" ? e.target.value.toUpperCase() : e.target.value })} />
+          </Field>
+        ))}
+      </div>
+      <div className="mt-3 space-y-2">
+        {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+        <button type="button" className={btn} onClick={add}>Add Organisation</button>
+      </div>
+    </Card>
+  );
+}
+
 export function Organisations() {
   const data = useData();
+  const user = useUser()!;
   return (
     <>
       <Card title="Pending Changes"><OrgChanges /></Card>
       <Card title="Registered Organisations">
         <Table head={["Name", "Type", "PAN", "GSTIN", "Address", "Authorised person", "Contact", "Documents"]} rows={data.orgs.map((o) => [o.name, o.kind === "applicant" ? "Applicant" : "Site Authority", o.pan, o.gstin, o.address, o.authorisedPerson, `${o.email}, ${o.phone}`, o.documents.join(", ") || "None"])} />
       </Card>
+      {user.role === "superadmin" && <NewAuthority />}
     </>
   );
 }

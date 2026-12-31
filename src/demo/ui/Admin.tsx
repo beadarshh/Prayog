@@ -206,15 +206,17 @@ export function Flows() {
 
 export function Users() {
   const data = useData();
-  const [f, setF] = useState({ name: "", email: "", role: "approver" as Role, password: "" });
+  const [f, setF] = useState({ name: "", email: "", role: "approver" as Role, password: "", orgId: "" });
   const [error, setError] = useState<string | null>(null);
   const update = async (id: string, patch: { role?: Role; active?: boolean }) => setError((await run("updateUser", { id, ...patch })).error ?? null);
   async function add() {
     const r = await run("addUser", f);
     setError(r.error ?? null);
-    if (!r.error) setF({ ...f, name: "", email: "", password: "" });
+    if (!r.error) setF({ ...f, name: "", email: "", password: "", orgId: "" });
   }
   const roles = Object.entries(ROLE_NAMES) as [Role, string][];
+  // Applicants and Site Authority users belong to an organisation of their own kind.
+  const orgKind = f.role === "applicant" || f.role === "authority" ? f.role : null;
   return (
     <>
       {error && <Notice tone="error">{error}</Notice>}
@@ -230,7 +232,15 @@ export function Users() {
           <Field label="Name"><input className={input} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
           <Field label="Email"><input className={input} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
           <Field label="Password (at least 8 characters)"><input type="password" autoComplete="new-password" className={input} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
-          <Field label="Role"><select className={input} value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>{roles.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+          <Field label="Role"><select className={input} value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role, orgId: "" })}>{roles.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+          {orgKind && (
+            <Field label="Organisation">
+              <select className={input} value={f.orgId} onChange={(e) => setF({ ...f, orgId: e.target.value })}>
+                <option value="">Select an organisation</option>
+                {data.orgs.filter((o) => o.kind === orgKind).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+              </select>
+            </Field>
+          )}
         </div>
         <button type="button" className={`${btn} mt-3`} onClick={add}>Add User</button>
       </Card>

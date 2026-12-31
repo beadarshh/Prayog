@@ -12,6 +12,9 @@ export default function FlowEditor({ site }: { site: Site }) {
   const [msg, setMsg] = useState<string | null>(null);
   const approvers = data.users.filter((u) => u.role === "approver" && u.active);
   const set = (i: number, patch: Partial<Step>) => setSteps(steps.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  // A template only marks which steps need an outside approver, so the first active one is filled in.
+  const fromTemplate = (name: string): Step[] =>
+    FLOW_TEMPLATES[name].map((s) => ({ ...s, assignee: s.assignee === "authority" || !approvers[0] ? "authority" : [approvers[0].id] }));
   const move = (i: number, by: number) => {
     const next = [...steps];
     [next[i], next[i + by]] = [next[i + by], next[i]];
@@ -24,7 +27,7 @@ export default function FlowEditor({ site }: { site: Site }) {
   return (
     <div className="space-y-3">
       <Field label="Start from a template">
-        <select className={input} value="" onChange={(e) => e.target.value && setSteps(structuredClone(FLOW_TEMPLATES[e.target.value]))}>
+        <select className={input} value="" onChange={(e) => e.target.value && setSteps(fromTemplate(e.target.value))}>
           <option value="">Select a template</option>
           {Object.keys(FLOW_TEMPLATES).map((t) => <option key={t}>{t}</option>)}
         </select>

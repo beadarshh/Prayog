@@ -30,8 +30,10 @@ export default function Header({ collaborator, compact = false, children }: { co
             ) : (
               <span className="max-w-20 text-right text-[10px] font-semibold leading-tight text-ink sm:max-w-48 sm:text-xs">{collaborator.name}</span>
             ))}
-          <img src="/logos/dfi.png" alt="Drone Federation India" width={480} height={158} className={`w-auto dark:hidden ${compact ? "h-7" : "h-8 sm:h-11"}`} />
-          <img src="/logos/dfi-dark.png" alt="Drone Federation India" width={480} height={158} className={`hidden w-auto dark:block ${compact ? "h-7" : "h-8 sm:h-11"}`} />
+          <a href="https://www.dronefederation.in/" className="shrink-0">
+            <img src="/logos/dfi.png" alt="Drone Federation India" width={480} height={158} className={`w-auto dark:hidden ${compact ? "h-7" : "h-8 sm:h-11"}`} />
+            <img src="/logos/dfi-dark.png" alt="Drone Federation India" width={480} height={158} className={`hidden w-auto dark:block ${compact ? "h-7" : "h-8 sm:h-11"}`} />
+          </a>
           {children}
         </div>
       </div>

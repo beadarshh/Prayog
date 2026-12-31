@@ -7,6 +7,7 @@ import type { Point } from "geojson";
 import { createSite, saveSite, setSiteLive } from "@/app/owner/actions";
 import { ErrorNote, inputClass } from "@/components/auth/fields";
 import { Badge, buttonClass, ghostButtonClass } from "@/components/dashboard/ui";
+import { BasemapSwitch } from "@/components/map/MapControls";
 import MapFrame, { mapBoxClass } from "@/components/map/MapFrame";
 import DetailsForm from "./DetailsForm";
 import ItemsPanel from "./ItemsPanel";
@@ -68,7 +69,7 @@ export default function SiteEditor({ site }: { site: EditorSite }) {
 
   const [tool, setTool] = useState<DrawTool | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [basemap, setBasemap] = useState<"street" | "satellite">("satellite");
+  const [basemap, setBasemap] = useState<"street" | "satellite">("street");
   const [polyShape, setPolyShape] = useState<"polygon" | "rectangle">("polygon");
   const [target, setTarget] = useState<MapTarget | null>(null);
   const [fitStamp, setFitStamp] = useState(1);
@@ -311,19 +312,7 @@ export default function SiteEditor({ site }: { site: EditorSite }) {
                 </select>
               </label>
               <span className="mx-1 hidden h-6 w-px bg-line sm:block" aria-hidden="true" />
-              <div className="inline-flex overflow-hidden rounded border border-line text-sm" role="group" aria-label="Map type">
-                {(["satellite", "street"] as const).map((b) => (
-                  <button
-                    key={b}
-                    type="button"
-                    aria-pressed={basemap === b}
-                    onClick={() => setBasemap(b)}
-                    className={`px-3 py-1.5 font-semibold capitalize ${basemap === b ? "bg-t23-blue text-white" : "bg-surface-raised text-ink hover:bg-surface-alt"}`}
-                  >
-                    {b}
-                  </button>
-                ))}
-              </div>
+              <BasemapSwitch value={basemap} onChange={setBasemap} />
               {boundary && (
                 <button type="button" onClick={() => setFitStamp((n) => n + 1)} className={ghostButtonClass}>
                   Show whole site

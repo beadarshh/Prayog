@@ -21,6 +21,7 @@ export type Item = {
   altitude?: string;
   los?: "VLOS" | "BVLOS";
   notam?: boolean;
+  zone?: string; // A items: green, yellow or red
   conflicts: string[];
 };
 
@@ -48,8 +49,8 @@ export type Site = {
   authorityUsers: string[];
   contacts: { person?: string; phone?: string; email?: string; controlRoom?: string };
   specs: Partial<Record<"hours" | "days" | "weight" | "altitude" | "runwayLength" | "runwaySurface" | "elevation" | "network", string>>;
-  airspace: { los?: string; notam?: string };
-  nearby: { airport?: string; hospital?: string; fire?: string };
+  airspace: { los?: string; notam?: string; zone?: string };
+  nearby: { airport?: string; airportKm?: string; hospital?: string; hospitalKm?: string; fire?: string; fireKm?: string };
   photos: string[];
   siteMap?: string;
   ratesApproved: boolean;

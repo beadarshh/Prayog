@@ -1,70 +1,56 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Prayog
 
-## Getting Started
+Booking Portal for Unmanned Systems Testing Facilities, by Drone Federation India. Organisations apply for a Test Site, its
+items and a time slot in one application. A booking is confirmed after all approval steps of the Test Site, and any
+payment, are complete.
 
-First, run the development server:
+## Stack
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+Next.js and React, with Supabase for the database (Postgres with PostGIS), sign-in and file storage, and MapLibre for maps.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Setup
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Install the packages with `npm install`.
+2. Put the Supabase project URL and anon key in `.env.local`:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+   ```
+   NEXT_PUBLIC_SUPABASE_URL=
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=
+   ```
 
-## Learn More
+3. Start the portal with `npm run dev`.
 
-To learn more about Next.js, take a look at the following resources:
+The running portal needs only these two values.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Database
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Everything is in the `prayog` schema, which the public keys cannot reach. The app calls three functions in `public`:
+`prayog_load`, `prayog_act` and `prayog_may_upload`.
 
-## Deploy on Vercel
+The setup commands below also need `DATABASE_URL` in `.env.local`, and first-time setup needs `DEMO_PASSWORD`, the password
+given to the demo accounts. Never commit either.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Command | Effect |
+|---|---|
+| `npm run db:prayog` | First-time setup of an empty database with sample data. Stops if `prayog` already exists |
+| `npm run db:prayog -- --check` | The same, run and then undone |
+| `npm run db:prayog -- --api` | Reinstalls the functions and storage rules after editing `db/prayog/api.sql` or `storage.sql` |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Changes to an existing database are in `db/prayog/migrations/`, each with its undo script.
 
-## Prayog demo
+The `db:migrate`, `db:reset`, `db:schema` and `db:seed` scripts belong to the earlier portal. Do not run them.
 
-The demo keeps its data in the `prayog` schema of the database. The older tables in `public` are not used.
+## Code
 
-### Deploying
+| Path | Contents |
+|---|---|
+| `src/demo/ui` | Screens |
+| `src/demo/server` | Sign-in, data loading and changes |
+| `src/app/**/*.demo.tsx` | Routes. Only these files are built |
+| `db/prayog` | Schema, functions, storage rules and migrations |
+| `docs/data-model-prayog.md` | Data model |
+| `docs/data-model-prayog-audit.md` | Gaps against the developer brief |
 
-On the `demo` branch the demo is the live site, so no setting is needed to turn it on. Only two settings are needed:
+## Checks
 
-| Name | Purpose |
-| --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | The Supabase project |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Sign-in, data and file uploads |
-
-The app calls database functions (`db/prayog/api.sql`) as the signed-in user. They check who may see and change what, and file uploads are allowed by the storage rules (`db/prayog/storage.sql`). No database address or secret key is needed to run it.
-
-Registration uses Supabase sign-up. While "Confirm email" is on in the Supabase project, a new user must open the emailed link before signing in.
-
-### Development: setting up a database
-
-These two settings in `.env.local` are used only by the setup script, never by the app:
-
-| Name | Purpose |
-| --- | --- |
-| `DATABASE_URL` | Direct or session-pooler address of the database |
-| `DEMO_PASSWORD` | Password given to the demo accounts |
-
-```bash
-npm run db:prayog -- --check   # trial run, everything is undone
-npm run db:prayog              # create the schema, load the demo data, install the functions
-npm run db:prayog -- --api     # reinstall the functions and storage rules after editing them
-```
-
-Setup stops if the schema already exists, so it never overwrites data. Demo accounts are `applicant`, `farah`, `authority`, `approver`, `admin` and `super`, each `@prayog.demo`.
+`npx tsc --noEmit`, `npm run lint` and `npm run build`.

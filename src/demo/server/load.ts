@@ -80,7 +80,7 @@ export async function loadData(): Promise<{ data: DemoData; userId: string | nul
         : {}),
       ...(i.letter === "S" ? { quantity: i.quantity } : {}),
       ...(i.pad_type ? { padType: i.pad_type } : {}),
-      ...(i.letter === "A" ? { altitude: unit(i.altitude_limit_m, "m"), los: i.flight_mode, notam: i.notam_required } : {}),
+      ...(i.letter === "A" ? { altitude: unit(i.altitude_limit_m, "m"), los: i.flight_mode, notam: i.notam_required, zone: i.airspace_zone ?? undefined } : {}),
       conflicts: conflicts.flatMap((c) => (c.item_a === i.id ? [itemCode[c.item_b]] : c.item_b === i.id ? [itemCode[c.item_a]] : [])).filter(Boolean),
     }));
     const itemCounters = { P: 0, A: 0, E: 0, S: 0 };
@@ -100,8 +100,11 @@ export async function loadData(): Promise<{ data: DemoData; userId: string | nul
         weight: unit(s.max_takeoff_weight_kg, "kg"), altitude: unit(s.max_altitude_m, "m"), runwayLength: unit(s.runway_length_m, "m"),
         runwaySurface: s.runway_surface ?? undefined, elevation: unit(s.elevation_m, "m"), network: s.network_coverage ?? undefined,
       },
-      airspace: { los: s.flight_modes?.join(", "), notam: s.notam_requirement ?? undefined },
-      nearby: { airport: s.airport_name ?? undefined, hospital: s.hospital_name ?? undefined, fire: s.fire_station_name ?? undefined },
+      airspace: { los: s.flight_modes?.join(", "), notam: s.notam_requirement ?? undefined, zone: s.airspace_zone ?? undefined },
+      nearby: {
+        airport: s.airport_name ?? undefined, airportKm: s.airport_distance_km?.toString(), hospital: s.hospital_name ?? undefined,
+        hospitalKm: s.hospital_distance_km?.toString(), fire: s.fire_station_name ?? undefined, fireKm: s.fire_station_distance_km?.toString(),
+      },
       photos, siteMap: map ? publicUrl(map.file_path) : undefined,
       ratesApproved: s.rates_approved, sample: s.is_sample, items: outItems, itemCounters,
       steps: (bySite.steps[s.id] ?? []).map((f) => ({

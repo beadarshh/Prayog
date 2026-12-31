@@ -4,12 +4,14 @@ import AccessibilityTools from "./AccessibilityTools";
 export default function TopBar({ children }: { children?: React.ReactNode }) {
   return (
     <div className="border-b border-line bg-surface-raised text-[11px] text-ink">
-      <div className="page-container flex min-w-0 flex-wrap items-center justify-end gap-x-5 gap-y-1 px-4 py-1 text-right">
-        <a href="#main-content" className="font-semibold uppercase text-ink hover:text-link">
-          Skip to main content
-        </a>
-        <AccessibilityTools />
-        {children && <div className="flex items-center gap-2 border-l border-line pl-4">{children}</div>}
+      <div className="page-container flex min-w-0 flex-wrap items-center justify-between gap-x-5 gap-y-1 px-4 py-1">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <a href="#main-content" className="font-semibold uppercase text-ink hover:text-link">
+            Skip to main content
+          </a>
+          <AccessibilityTools />
+        </div>
+        {children && <div className="ml-auto flex items-center gap-2">{children}</div>}
       </div>
     </div>
   );

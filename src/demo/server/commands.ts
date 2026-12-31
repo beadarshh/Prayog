@@ -18,14 +18,16 @@ export type Commands = {
   addItems: { code: string; items: { letter: Letter; item: Omit<Item, "id" | "conflicts">; conflicts?: string[] }[] };
   retireItem: { code: string; id: string };
   setRate: { code: string; id: string; rate: number };
+  setZone: { code: string; id: string; zone: string };
   approveRates: { code: string; value: boolean };
   saveFlow: { code: string; steps: Step[] };
   saveSetting: { key: "internal_items_free" | "notice_text"; value: boolean | string };
   saveCard: { type: SiteType; text?: string; hidden?: boolean };
   updateUser: { id: string; role?: string; active?: boolean };
-  addUser: { name: string; email: string; role: string; password: string };
+  addUser: { name: string; email: string; role: string; password: string; orgId?: string };
   updateProfile: { name: string; designation: string; mobile: string; email: string };
   saveOrganisation: { fields: Record<"name" | "pan" | "gstin" | "address" | "authorisedPerson" | "email" | "phone" | "website", string>; logo?: string; documents?: { name: string; data: string }[] };
+  addOrganisation: { fields: Record<"name" | "pan" | "gstin" | "address" | "authorisedPerson" | "email" | "phone" | "website", string> };
   decideOrgChange: { id: string; status: "Approved" | "Declined" };
   addSystem: { name: string; category: string; weightKg: number };
   uploadDoc: { docId: string; siteCode?: string; tab: string; title: string; version: string; issued: string; authority: string; file: string };

@@ -154,10 +154,12 @@ async function bookings({ orgs, users, systems, sites, items }) {
     const starts = `${b.from}T${b.start}:00+05:30`, ends = `${b.to}T${b.end}:00+05:30`;
     const bvlos = b.lines.some((l) => site.items.find((i) => i.id === l.itemId).los === "BVLOS");
 
+    const org = seed.orgs.find((o) => o.id === b.orgId);
     const id = await insert("bookings", {
       reference_no: b.ref, org_id: orgs[b.orgId], requested_by: users[b.userId], site_id: sites[site.code], starts_at: starts, ends_at: ends, purpose: b.purpose,
       max_altitude_m: lab ? null : 100, flight_mode: lab ? null : bvlos ? "BVLOS" : "VLOS", status, total_amount: b.total, internal_items_free: true,
       org_name: b.orgSnapshot.name, org_pan: b.orgSnapshot.pan, org_gstin: b.orgSnapshot.gstin, org_address: b.orgSnapshot.address,
+      org_authorised_person: org.authorisedPerson, org_contact_email: org.email, org_contact_phone: org.phone, org_website: org.website || null,
       site_code: site.code, site_name: site.name, safety_acknowledged_at: b.safety.at, safety_acknowledged_by: users[b.userId],
       submitted_at: at("submitted"), confirmed_at: ["confirmed", "completed"].includes(status) ? at("paid") ?? at("approved") : null,
       completed_at: at("completed"), closed_reason: (declined ?? cancelled)?.remarks ?? null,

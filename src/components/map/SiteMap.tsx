@@ -6,7 +6,7 @@ import type { GeoJSONSource, Map as MapLibreMap, MapMouseEvent, StyleSpecificati
 import type { Feature, FeatureCollection, Point } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useMapFrame } from "./MapFrame";
-import { basemapStyle, maxZoomFor, type Basemap } from "./basemaps";
+import { basemapStyle, HIDDEN_LAYERS, maxZoomFor, type Basemap } from "./basemaps";
 import indiaBoundary from "./indiaBoundary.json";
 import { boundsOf, kindInfo, ITEM_KINDS, type ItemGeometry, type PolygonGeometry } from "@/lib/site-model";
 
@@ -86,9 +86,10 @@ const OWN_SOURCES = ["india-boundary", "airspace-zones", "site-points", "site-bo
 // Swaps the background in place: the old picture, the outline and the site stay on screen until the new one is here.
 const showBasemap = (map: MapLibreMap, basemap: Basemap) => {
   map.setMaxZoom(maxZoomFor(basemap));
-  map.setStyle(basemapStyle(basemap, document.documentElement.classList.contains("dark")), {
+  map.setStyle(basemapStyle(basemap), {
     diff: true,
-    transformStyle: (previous, next) => {
+    transformStyle: (previous, style) => {
+      const next = { ...style, layers: style.layers.filter((l) => !HIDDEN_LAYERS.includes(l.id)) };
       if (!previous) return next;
       const sources = { ...next.sources };
       for (const id of OWN_SOURCES) if (previous.sources[id]) sources[id] = previous.sources[id];
@@ -99,6 +100,11 @@ const showBasemap = (map: MapLibreMap, basemap: Basemap) => {
 };
 
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
+
+// The first feature under the pointer. The pointer can move before the layers are on the map, and MapLibre
+// reports an error for a layer it does not have, so only the layers that exist are asked for.
+const featureAt = (map: MapLibreMap, point: MapMouseEvent["point"], ...layers: string[]) =>
+  map.queryRenderedFeatures(point, { layers: layers.filter((id) => map.getLayer(id)) })[0];
 
 const colourExpression = [
   "match",
@@ -139,7 +145,7 @@ export default function SiteMap(props: Props) {
       type: "FeatureCollection",
       features: g ? [{ type: "Feature", properties: {}, geometry: g }] : [],
     });
-    (map.getSource("airspace-zones") as GeoJSONSource).setData(p.zones ?? EMPTY);
+    (map.getSource("airspace-zones") as GeoJSONSource | undefined)?.setData(p.zones ?? EMPTY);
     (map.getSource("site-points") as GeoJSONSource).setData({
       type: "FeatureCollection",
       features: (p.points ?? []).map((pt) => ({
@@ -188,7 +194,6 @@ export default function SiteMap(props: Props) {
     const map = mapRef.current;
     if (!map || map.getSource("site-boundary")) return;
 
-    map.addSource("airspace-zones", { type: "geojson", data: EMPTY });
     map.addSource("site-points", { type: "geojson", data: EMPTY });
     map.addSource("site-boundary", { type: "geojson", data: EMPTY });
     map.addSource("site-area", { type: "geojson", data: EMPTY });
@@ -203,10 +208,13 @@ export default function SiteMap(props: Props) {
     map.addLayer({ id: "india-boundary-glow", type: "line", source: "india-boundary", paint: { "line-color": "#595A5A", "line-width": 4, "line-opacity": 0.18, "line-blur": 4 } });
     map.addLayer({ id: "india-boundary-line", type: "line", source: "india-boundary", paint: { "line-color": "#595A5A", "line-width": 1.5, "line-opacity": 0.85 } });
 
-    // Airspace sits underneath the site.
-    const zoneColour = ["match", ["get", "zone"], "red", "#dc2626", "yellow", "#eab308", "#64748b"] as unknown as string;
-    map.addLayer({ id: "zones-fill", type: "fill", source: "airspace-zones", paint: { "fill-color": zoneColour, "fill-opacity": 0.2 } });
-    map.addLayer({ id: "zones-line", type: "line", source: "airspace-zones", paint: { "line-color": zoneColour, "line-width": 1.5, "line-opacity": 0.85 } });
+    // Airspace sits underneath the site. Only a map that is given zones has these layers.
+    if (propsRef.current.zones !== undefined) {
+      const zoneColour = ["match", ["get", "zone"], "red", "#dc2626", "yellow", "#eab308", "#64748b"] as unknown as string;
+      map.addSource("airspace-zones", { type: "geojson", data: EMPTY });
+      map.addLayer({ id: "zones-fill", type: "fill", source: "airspace-zones", paint: { "fill-color": zoneColour, "fill-opacity": 0.2 } });
+      map.addLayer({ id: "zones-line", type: "line", source: "airspace-zones", paint: { "line-color": zoneColour, "line-width": 1.5, "line-opacity": 0.85 } });
+    }
 
     map.addLayer({ id: "boundary-fill", type: "fill", source: "site-boundary", paint: { "fill-color": "#0262af", "fill-opacity": 0.08 } });
     map.addLayer({ id: "boundary-line", type: "line", source: "site-boundary", paint: { "line-color": "#0262af", "line-width": 3 } });
@@ -333,12 +341,12 @@ export default function SiteMap(props: Props) {
       const here: LngLat = [e.lngLat.lng, e.lngLat.lat];
 
       if (!p.tool) {
-        const dot = map.queryRenderedFeatures(e.point, { layers: ["site-points-layer"] })[0];
+        const dot = featureAt(map, e.point, "site-points-layer");
         if (dot) {
           p.onPointClick?.(String(dot.properties?.id));
           return;
         }
-        const hit = map.queryRenderedFeatures(e.point, { layers: ["items-points", "items-fill"] })[0];
+        const hit = featureAt(map, e.point, "items-points", "items-fill");
         p.onSelect?.(hit ? String(hit.properties?.key) : null);
         return;
       }
@@ -382,9 +390,9 @@ export default function SiteMap(props: Props) {
         }
         return;
       }
-      const dot = map.queryRenderedFeatures(e.point, { layers: ["site-points-layer"] })[0];
-      const hit = map.queryRenderedFeatures(e.point, { layers: ["items-points", "items-fill"] })[0];
-      const zone = map.queryRenderedFeatures(e.point, { layers: ["zones-fill"] })[0];
+      const dot = featureAt(map, e.point, "site-points-layer");
+      const hit = featureAt(map, e.point, "items-points", "items-fill");
+      const zone = featureAt(map, e.point, "zones-fill");
       map.getCanvas().style.cursor = dot || hit ? "pointer" : "";
       if (dot) {
         popup.setLngLat(e.lngLat).setText(String(dot.properties?.name)).addTo(map);

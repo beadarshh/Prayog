@@ -4,11 +4,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { SITE_TYPES, LAB_TYPES, type Site } from "../data";
-import { addDays, day, money, siteLabel, slug, sortItems, today, unavailable } from "../logic";
+import { addDays, day, money, near, siteLabel, slug, sortItems, today, unavailable } from "../logic";
 import { useData, useReady, useUser } from "../store";
 import Frame from "./Frame";
 import LocationMap from "./LocationMap";
-import { Card, Table, btn2 } from "./common";
+import { Card, Table, btn2, zoneText } from "./common";
 import { DocTable, siteDoc } from "./Safety";
 
 const Facts = ({ list, onDark = false }: { list: [string, string | undefined][]; onDark?: boolean }) => (
@@ -196,14 +196,14 @@ export default function SitePage({ code }: { code: string }) {
             <Card title="Specifications">
               <Facts
                 list={[
-                  ...(lab ? [] : ([["Weight limit", site.specs.weight], ["Altitude limit", site.specs.altitude], ["Runway length", site.specs.runwayLength], ["Runway surface", site.specs.runwaySurface], ["VLOS or BVLOS", site.airspace.los], ["NOTAM requirement", site.airspace.notam]] as [string, string | undefined][])),
+                  ...(lab ? [] : ([["Weight limit", site.specs.weight], ["Altitude limit", site.specs.altitude], ["Runway length", site.specs.runwayLength], ["Runway surface", site.specs.runwaySurface], ["Airspace zone", zoneText(site.airspace.zone)], ["VLOS or BVLOS", site.airspace.los], ["NOTAM requirement", site.airspace.notam]] as [string, string | undefined][])),
                   ["Elevation", site.specs.elevation],
                   ["Network coverage", site.specs.network],
                 ]}
               />
               {!lab && airItems.length > 0 && (
                 <div className="mt-4">
-                  <Table head={["Airspace item", "Altitude limit", "Flight mode", "NOTAM"]} rows={airItems.map((i) => [`${i.id} ${i.name}`, i.altitude || "To be updated", i.los || "To be updated", i.notam ? "Required" : "Not required"])} />
+                  <Table head={["Airspace item", "Altitude limit", "Flight mode", "Airspace zone", "NOTAM"]} rows={airItems.map((i) => [`${i.id} ${i.name}`, i.altitude || "To be updated", i.los || "To be updated", zoneText(i.zone) ?? "To be updated", i.notam ? "Required" : "Not required"])} />
                 </div>
               )}
             </Card>
@@ -251,8 +251,8 @@ export default function SitePage({ code }: { code: string }) {
               list={[
                 ["Site contact", [site.contacts.person, site.contacts.phone, site.contacts.email].filter(Boolean).join(", ")],
                 ["Site Authority", owner],
-                ["Nearest airport", site.nearby.airport],
-                ["Nearest hospital", site.nearby.hospital],
+                ["Nearest airport", near(site.nearby.airport, site.nearby.airportKm)],
+                ["Nearest hospital", near(site.nearby.hospital, site.nearby.hospitalKm)],
               ]}
               onDark
             />

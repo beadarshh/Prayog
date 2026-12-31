@@ -2,19 +2,19 @@
 
 import { zoneInfo } from "@/config/airspace";
 
-// Satellite / street switch and the colour key, shared by the read-only maps.
+// Default / satellite switch and the colour key, shared by the read-only maps.
 export function BasemapSwitch({ value, onChange }: { value: "street" | "satellite"; onChange: (v: "street" | "satellite") => void }) {
   return (
     <div className="inline-flex overflow-hidden rounded border border-line text-sm" role="group" aria-label="Map type">
-      {(["satellite", "street"] as const).map((b) => (
+      {(["street", "satellite"] as const).map((b) => (
         <button
           key={b}
           type="button"
           aria-pressed={value === b}
           onClick={() => onChange(b)}
-          className={`px-3 py-1.5 font-semibold capitalize ${value === b ? "bg-t23-blue text-white" : "bg-surface-raised text-ink hover:bg-surface-alt"}`}
+          className={`px-3 py-1.5 font-semibold ${value === b ? "bg-t23-blue text-white" : "bg-surface-raised text-ink hover:bg-surface-alt"}`}
         >
-          {b}
+          {b === "street" ? "Default" : "Satellite"}
         </button>
       ))}
     </div>

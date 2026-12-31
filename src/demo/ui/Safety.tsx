@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { DemoData, Doc, DocTab } from "../data";
-import { siteLabel, today } from "../logic";
+import { near, siteLabel, today } from "../logic";
 import { run, useData, useUser } from "../store";
 import { Card, Field, Notice, Table, btn, btn2, input, readFile, fileInput } from "./common";
 
@@ -136,8 +136,8 @@ export function EmergencyContacts() {
       </Field>
       <dl className="mt-3 space-y-2 text-sm">
         <div><dt className="font-semibold">Site control room</dt><dd>{s?.contacts.controlRoom || "To be updated"}</dd></div>
-        <div><dt className="font-semibold">Nearest hospital</dt><dd>{s?.nearby.hospital || "To be updated"}</dd></div>
-        <div><dt className="font-semibold">Fire station</dt><dd>{s?.nearby.fire || "To be updated"}</dd></div>
+        <div><dt className="font-semibold">Nearest hospital</dt><dd>{near(s?.nearby.hospital, s?.nearby.hospitalKm) || "To be updated"}</dd></div>
+        <div><dt className="font-semibold">Fire station</dt><dd>{near(s?.nearby.fire, s?.nearby.fireKm) || "To be updated"}</dd></div>
       </dl>
     </Card>
   );

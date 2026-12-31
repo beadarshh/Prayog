@@ -14,18 +14,26 @@ export function SiteList({ initialType = "" }: { initialType?: string }) {
   const data = useData();
   const [type, setType] = useState(initialType);
   const [q, setQ] = useState("");
+  const [pad, setPad] = useState("");
   const sites = data.sites.filter(
-    (s) => (s.status === "Published" || s.status === "Suspended") && (!type || s.type === type) && `${siteLabel(s)} ${s.name}`.toLowerCase().includes(q.toLowerCase()),
+    (s) => (s.status === "Published" || s.status === "Suspended") && (!type || s.type === type) && (!pad || s.items.some((i) => i.padType === pad)) && `${siteLabel(s)} ${s.name}`.toLowerCase().includes(q.toLowerCase()),
   );
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Site Type">
           <select className={input} value={type} onChange={(e) => setType(e.target.value)}>
             <option value="">All types</option>
             {(Object.keys(SITE_TYPES) as SiteType[]).map((t) => (
               <option key={t} value={t}>{SITE_TYPES[t]}</option>
             ))}
+          </select>
+        </Field>
+        <Field label="Launch Facility">
+          <select className={input} value={pad} onChange={(e) => setPad(e.target.value)}>
+            <option value="">Any</option>
+            <option value="Pad">With a launch pad</option>
+            <option value="Runway">With a runway</option>
           </select>
         </Field>
         <Field label="Search">

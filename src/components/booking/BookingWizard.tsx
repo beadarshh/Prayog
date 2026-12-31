@@ -62,7 +62,7 @@ export default function BookingWizard({ data }: { data: WizardData }) {
   const [flightArea, setFlightArea] = useState<PolygonGeometry | null>(null);
   const [flightShape, setFlightShape] = useState<"polygon" | "rectangle">("rectangle");
   const [tool, setTool] = useState<DrawTool | null>(null);
-  const [basemap, setBasemap] = useState<"street" | "satellite">("satellite");
+  const [basemap, setBasemap] = useState<"street" | "satellite">("street");
   const [mapNote, setMapNote] = useState("");
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();

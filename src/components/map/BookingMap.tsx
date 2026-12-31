@@ -22,7 +22,7 @@ export default function BookingMap({
   items: MapItem[];
   zones: FeatureCollection | null;
 }) {
-  const [basemap, setBasemap] = useState<"street" | "satellite">("satellite");
+  const [basemap, setBasemap] = useState<"street" | "satellite">("street");
   return (
     <MapFrame title="Booking map">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">

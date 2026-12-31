@@ -19,7 +19,7 @@ path, never a file or base64 text. Names in `code style` in the Rule column are 
 5. [Approval flows](#5-approval-flows)
 6. [Bookings](#6-bookings)
 7. [Safety documents](#7-safety-documents)
-8. [Portal, log and map](#8-portal-log-and-map)
+8. [Portal and log](#8-portal-and-log)
 9. [Rules](#9-rules)
 10. [Operations](#10-operations)
 11. [Access](#11-access)
@@ -43,7 +43,6 @@ erDiagram
     sites ||--o{ site_media : shows
     sites ||--o{ site_blocks : blocks
     sites ||--o{ site_change_proposals : receives
-    sites ||--o| site_websites : publishes
     sites ||--o{ items : has
     sites ||--o{ item_counters : numbers
     items ||--o| item_providers : "provided by"
@@ -67,7 +66,7 @@ erDiagram
     safety_documents ||--o{ safety_document_versions : versions
 ```
 
-36 tables. `site_counters`, `facility_cards`, `settings`, `activity_log` and `airspaces` stand alone.
+34 tables. `site_counters`, `facility_cards`, `settings` and `activity_log` stand alone.
 
 ## 2. Accounts and organisations
 
@@ -119,10 +118,6 @@ erDiagram
 | `contact_phone` | text | Req |
 | `website` | text | |
 | `logo_path` | text | |
-| `status` | text | Req. `pending`, `approved`, `rejected` |
-| `review_note` | text | |
-| `reviewed_by` | uuid | `users` |
-| `reviewed_at` | timestamptz | |
 | `created_at` | timestamptz | Req |
 | `updated_at` | timestamptz | Req |
 
@@ -153,7 +148,6 @@ erDiagram
 | `requested_at` | timestamptz | Req |
 | `decided_by` | uuid | |
 | `decided_at` | timestamptz | |
-| `decision_note` | text | |
 
 ### `systems`
 
@@ -165,11 +159,8 @@ The Applicant's drones and other systems.
 | `org_id` | uuid | Req |
 | `name` | text | Req |
 | `category` | text | Req. `aeroplane`, `rotorcraft`, `hybrid` |
-| `sub_category` | text | `rpas`, `autonomous` |
 | `takeoff_weight_kg` | numeric | Req, above 0 |
 | `drone_class` | text | Generated from weight: `nano` to 0.25 kg, `micro` to 2, `small` to 25, `medium` to 150, else `large` |
-| `range_km` | numeric | |
-| `retired_at` | timestamptz | |
 | `created_at` | timestamptz | Req |
 | `updated_at` | timestamptz | Req |
 
@@ -188,11 +179,9 @@ The Applicant's drones and other systems.
 | `location` | text | Req |
 | `state` | text | Req |
 | `address` | text | |
-| `pincode` | text | |
 | `latitude` | numeric(9,6) | |
 | `longitude` | numeric(9,6) | |
 | `status` | text | Req. `draft`, `published`, `suspended`, `closed` |
-| `status_note` | text | Notice shown while suspended |
 | `published_at` | timestamptz | |
 | `authority_org_id` | uuid | `organisations`. Empty shows "To be updated" |
 | `contact_person` | text | |
@@ -204,9 +193,7 @@ The Applicant's drones and other systems.
 | `closes_at` | time | After `opens_at` |
 | `max_altitude_m` | int | **Maximum flying height** above ground. Empty for laboratories |
 | `max_takeoff_weight_kg` | numeric | Empty for laboratories |
-| `allowed_classes` | text[] | Drone classes accepted |
 | `flight_modes` | text[] | `VLOS`, `BVLOS` |
-| `night_flying` | boolean | Req, default false |
 | `runway_length_m` | int | |
 | `runway_surface` | text | |
 | `elevation_m` | int | |
@@ -258,7 +245,6 @@ The Applicant's drones and other systems.
 | `site_id` | uuid | Req |
 | `kind` | text | Req. `photo`, `site_map` |
 | `file_path` | text | Req |
-| `caption` | text | |
 | `position` | int | Req |
 | `uploaded_by` | uuid | Req |
 | `created_at` | timestamptz | Req |
@@ -271,7 +257,6 @@ The Applicant's drones and other systems.
 | `site_id` | uuid | Req |
 | `from_date` | date | Req |
 | `to_date` | date | Req, not before `from_date` |
-| `reason` | text | |
 | `created_by` | uuid | Req |
 | `created_at` | timestamptz | Req |
 
@@ -287,26 +272,6 @@ The Applicant's drones and other systems.
 | `proposed_at` | timestamptz | Req |
 | `decided_by` | uuid | |
 | `decided_at` | timestamptz | |
-| `decision_note` | text | |
-
-### `site_websites`
-
-The page a Site Authority can publish for its own site.
-
-| Column | Type | Rule |
-|---|---|---|
-| `site_id` | uuid | Primary key |
-| `live` | boolean | Req, default false |
-| `tagline` | text | |
-| `about` | text | |
-| `colour` | text | |
-| `logo_path` | text | |
-| `banner_path` | text | |
-| `contact_email` | citext | |
-| `contact_phone` | text | |
-| `website_url` | text | |
-| `updated_by` | uuid | |
-| `updated_at` | timestamptz | Req |
 
 ## 4. Items
 
@@ -319,20 +284,15 @@ The page a Site Authority can publish for its own site.
 | `letter` | text | Req. `P` pads and runways, `A` airspace, `E` equipment, `S` services |
 | `number` | int | Req, unique within site and letter. Never reused |
 | `name` | text | Req |
-| `description` | text | |
 | `unit` | text | Req. `Day`, `Room per night`, `Person per day`, `Vehicle per day` |
 | `rate` | numeric(12,2) | Req, 0 or more. Stored even when free |
 | `provided_by` | text | Req. `Internal`, `Third Party` |
 | `quantity` | int | Req, default 1. Above 1 only for `S` |
 | `pad_type` | text | `Pad`, `Runway`. Req for `P` |
-| `length_m` | int | Runway or corridor length |
 | `altitude_limit_m` | int | Req for `A`. Not above the site's `max_altitude_m` |
 | `flight_mode` | text | `VLOS`, `BVLOS`. Req for `A` |
 | `airspace_zone` | text | For `A` |
 | `notam_required` | boolean | Req, default false |
-| `supply` | text | Req. `site_provides`, `applicant_brings` |
-| `max_kva` | numeric | Limit for a generator the Applicant brings |
-| `notice_hours` | int | Notice needed before the slot |
 | `geometry` | geometry | Point or polygon on the map |
 | `retired_at` | timestamptz | Set instead of deleting |
 | `created_at` | timestamptz | Req |
@@ -356,7 +316,6 @@ Never returned to Applicants.
 | `provider_name` | text | Req |
 | `contact_person` | text | |
 | `phone` | text | |
-| `email` | citext | |
 
 ### `item_conflicts`
 
@@ -441,6 +400,10 @@ Reference numbers come from the sequence `booking_serial_seq`.
 | `org_pan` | text | Req, copy |
 | `org_gstin` | text | Copy |
 | `org_address` | text | Copy |
+| `org_authorised_person` | text | Req, copy |
+| `org_contact_email` | citext | Req, copy |
+| `org_contact_phone` | text | Req, copy |
+| `org_website` | text | Copy |
 | `site_code` | text | Req, copy |
 | `site_name` | text | Req, copy |
 | `safety_acknowledged_at` | timestamptz | Req |
@@ -610,7 +573,7 @@ Unique on `(user_id, booking_id, booking_step_id, kind, channel)`, so nothing is
 
 The latest approved version is shown. Earlier versions are kept. With none, the entry shows "To be issued".
 
-## 8. Portal, log and map
+## 8. Portal and log
 
 ### `facility_cards`
 
@@ -649,21 +612,6 @@ Append only.
 | `new_value` | jsonb | |
 | `occurred_at` | timestamptz | Req |
 
-### `airspaces`
-
-Map zones.
-
-| Column | Type | Rule |
-|---|---|---|
-| `id` | uuid | Primary key |
-| `source_id` | text | Unique |
-| `name` | text | Req |
-| `zone` | text | Req. `green`, `yellow`, `red` |
-| `floor_m` | int | Req |
-| `ceiling_m` | int | Req |
-| `geometry` | geometry(Polygon) | Req |
-| `created_at` | timestamptz | Req |
-
 ## 9. Rules
 
 The server holds all of these, not only the screens.
@@ -677,7 +625,7 @@ The server holds all of these, not only the screens.
 | 5 | `S` items never exceed `quantity` in any slot |
 | 6 | No booking falls on a blocked date or outside operating days and hours |
 | 7 | **Flying height** is not above the site's `max_altitude_m`, nor the `altitude_limit_m` of any selected `A` item |
-| 8 | **Every system** is within `max_takeoff_weight_kg` and `allowed_classes` |
+| 8 | **Every system** is within `max_takeoff_weight_kg` |
 | 9 | `flight_mode` is one the site allows; `flight_area` is inside `operating_area` |
 | 10 | A slot under one day is charged as one day. Nights are days minus 1, at least 1 |
 | 11 | A rate, flow or organisation change never alters an existing booking |
@@ -721,7 +669,7 @@ R read, W write.
 | Draft sites | | | Own R | | R | R W |
 | Provider details | | | Own R | | R | R W |
 | Blocked dates, availability | R | R | Own W | R | R | R |
-| Change proposals, site web page | | | Own W | | R | R W |
+| Change proposals | | | Own W | | R | R W |
 | Bookings and history | | Own | Own sites | Assigned | R | R |
 | Approval decisions | | | Own step | Own step | | If assigned |
 | Payments | | Own R | Own W | | W | W |
@@ -816,8 +764,6 @@ Indexes: `sites (status, site_type, state)`, `bookings (site_id, status)`, `book
 |---|---|
 | Maximum height and weight for each site, above all FTC-05 | 120 m and 25 kg as samples; empty for FTC-05 |
 | Booking serial across the portal or per site | Across the portal |
-| Should a Site Authority still have its own web page | Yes (`site_websites`) |
-| Can an Applicant bring own equipment | Yes (`items.supply`) |
 | Must a flight application include a P and an A item | No, one item of any kind |
 | Payment taken online or recorded by staff | Recorded by staff |
 | Steps needing documents, and target times | None |

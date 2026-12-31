@@ -111,6 +111,18 @@ export async function logout() {
   redirect("/");
 }
 
+export async function changePassword(current: string, next: string): Promise<Result> {
+  if (String(next).length < 8) return { error: "The new password must have at least 8 characters." };
+  const supabase = await authClient();
+  const { data } = await supabase.auth.getUser();
+  if (!data.user?.email) return { error: "Sign in first." };
+  // The current password is asked for, so an open screen alone is not enough to take over the account.
+  if ((await supabase.auth.signInWithPassword({ email: data.user.email, password: String(current) })).error) return { error: "The current password is not correct." };
+  const { error } = await supabase.auth.updateUser({ password: String(next) });
+  if (error) return { error: error.code === "same_password" ? "The new password must differ from the current one." : "The password could not be changed." };
+  return { value: "Password changed." };
+}
+
 export async function register(form: { org: string; pan: string; name: string; email: string; mobile: string; password: string }): Promise<Result> {
   const email = form.email.trim().toLowerCase();
   const details = { org: form.org.trim(), pan: form.pan.trim().toUpperCase(), name: form.name.trim(), mobile: form.mobile };

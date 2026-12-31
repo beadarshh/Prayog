@@ -20,7 +20,7 @@ export default function SiteMapView({
   items: MapItem[];
   zones: FeatureCollection | null;
 }) {
-  const [basemap, setBasemap] = useState<"street" | "satellite">("satellite");
+  const [basemap, setBasemap] = useState<"street" | "satellite">("street");
   const [selected, setSelected] = useState<string | null>(null);
 
   return (

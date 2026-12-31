@@ -56,7 +56,7 @@ export default function Home() {
           </ul>
         </section>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="grid grid-cols-1 gap-6 pt-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
           <Card title="Safety Guidelines and SOPs">
             <SafetyDocs />
           </Card>

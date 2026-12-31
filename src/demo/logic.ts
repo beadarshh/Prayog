@@ -5,6 +5,8 @@ export const ROLE_NAMES: Record<Role, string> = { applicant: "Applicant", author
 
 export const slug = (code: string) => code.toLowerCase();
 export const siteLabel = (s: Site) => `${s.code}, ${s.location}${s.location === s.state ? "" : `, ${s.state}`}`;
+// "Name, 12 km", or whichever of the two is known.
+export const near = (name?: string, km?: string) => [name, km && `${km} km`].filter(Boolean).join(", ");
 export const money = (n: number) => (n === 0 ? "Free" : `₹${n.toLocaleString("en-IN")}`);
 export const sortItems = (items: Item[]) =>
   [...items].sort((a, b) => "PAES".indexOf(a.id[0]) - "PAES".indexOf(b.id[0]) || Number(a.id.slice(1)) - Number(b.id.slice(1)));

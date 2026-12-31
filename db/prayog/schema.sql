@@ -24,10 +24,6 @@ create table organisations (
   contact_phone text not null,
   website text,
   logo_path text,
-  status text not null default 'approved' check (status in ('pending', 'approved', 'rejected')),
-  review_note text,
-  reviewed_by uuid,
-  reviewed_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -47,7 +43,6 @@ create table users (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-alter table organisations add foreign key (reviewed_by) references users;
 
 create table one_time_codes (
   id uuid primary key default gen_random_uuid(),
@@ -83,8 +78,7 @@ create table organisation_change_requests (
   requested_by uuid not null references users,
   requested_at timestamptz not null default now(),
   decided_by uuid references users,
-  decided_at timestamptz,
-  decision_note text
+  decided_at timestamptz
 );
 create unique index on organisation_change_requests (org_id, field) where status = 'pending';
 
@@ -93,13 +87,10 @@ create table systems (
   org_id uuid not null references organisations on delete cascade,
   name text not null,
   category text not null check (category in ('aeroplane', 'rotorcraft', 'hybrid')),
-  sub_category text check (sub_category in ('rpas', 'autonomous')),
   takeoff_weight_kg numeric not null check (takeoff_weight_kg > 0),
   drone_class text generated always as (
     case when takeoff_weight_kg <= 0.25 then 'nano' when takeoff_weight_kg <= 2 then 'micro'
          when takeoff_weight_kg <= 25 then 'small' when takeoff_weight_kg <= 150 then 'medium' else 'large' end) stored,
-  range_km numeric,
-  retired_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -115,11 +106,9 @@ create table sites (
   location text not null,
   state text not null,
   address text,
-  pincode text,
   latitude numeric(9, 6),
   longitude numeric(9, 6),
   status text not null default 'draft' check (status in ('draft', 'published', 'suspended', 'closed')),
-  status_note text,
   published_at timestamptz,
   authority_org_id uuid references organisations,
   contact_person text,
@@ -131,9 +120,7 @@ create table sites (
   closes_at time,
   max_altitude_m int check (max_altitude_m > 0),
   max_takeoff_weight_kg numeric check (max_takeoff_weight_kg > 0),
-  allowed_classes text[],
   flight_modes text[],
-  night_flying boolean not null default false,
   runway_length_m int,
   runway_surface text,
   elevation_m int,
@@ -182,7 +169,6 @@ create table site_media (
   site_id uuid not null references sites on delete cascade,
   kind text not null check (kind in ('photo', 'site_map')),
   file_path text not null,
-  caption text,
   position int not null,
   uploaded_by uuid not null references users,
   created_at timestamptz not null default now()
@@ -193,7 +179,6 @@ create table site_blocks (
   site_id uuid not null references sites on delete cascade,
   from_date date not null,
   to_date date not null,
-  reason text,
   created_by uuid not null references users,
   created_at timestamptz not null default now(),
   check (to_date >= from_date)
@@ -207,23 +192,7 @@ create table site_change_proposals (
   proposed_by uuid not null references users,
   proposed_at timestamptz not null default now(),
   decided_by uuid references users,
-  decided_at timestamptz,
-  decision_note text
-);
-
-create table site_websites (
-  site_id uuid primary key references sites on delete cascade,
-  live boolean not null default false,
-  tagline text,
-  about text,
-  colour text,
-  logo_path text,
-  banner_path text,
-  contact_email citext,
-  contact_phone text,
-  website_url text,
-  updated_by uuid references users,
-  updated_at timestamptz not null default now()
+  decided_at timestamptz
 );
 
 -- ------------------------------------------------------------ items
@@ -233,20 +202,15 @@ create table items (
   letter text not null check (letter in ('P', 'A', 'E', 'S')),
   number int not null,
   name text not null,
-  description text,
   unit text not null check (unit in ('Day', 'Room per night', 'Person per day', 'Vehicle per day')),
   rate numeric(12, 2) not null check (rate >= 0),
   provided_by text not null check (provided_by in ('Internal', 'Third Party')),
   quantity int not null default 1 check (quantity >= 1),
   pad_type text check (pad_type in ('Pad', 'Runway')),
-  length_m int,
   altitude_limit_m int,
   flight_mode text check (flight_mode in ('VLOS', 'BVLOS')),
   airspace_zone text check (airspace_zone in ('green', 'yellow', 'red')),
   notam_required boolean not null default false,
-  supply text not null default 'site_provides' check (supply in ('site_provides', 'applicant_brings')),
-  max_kva numeric,
-  notice_hours int,
   geometry geometry(Geometry, 4326),
   retired_at timestamptz,
   created_at timestamptz not null default now(),
@@ -268,8 +232,7 @@ create table item_providers (
   item_id uuid primary key references items on delete cascade,
   provider_name text not null,
   contact_person text,
-  phone text,
-  email citext
+  phone text
 );
 
 create table item_conflicts (
@@ -372,6 +335,10 @@ create table bookings (
   org_pan text not null,
   org_gstin text,
   org_address text,
+  org_authorised_person text not null,
+  org_contact_email citext not null,
+  org_contact_phone text not null,
+  org_website text,
   site_code text not null,
   site_name text not null,
   safety_acknowledged_at timestamptz not null,
@@ -520,17 +487,6 @@ create table activity_log (
   occurred_at timestamptz not null default now()
 );
 
-create table airspaces (
-  id uuid primary key default gen_random_uuid(),
-  source_id text unique,
-  name text not null,
-  zone text not null check (zone in ('green', 'yellow', 'red')),
-  floor_m int not null,
-  ceiling_m int not null,
-  geometry geometry(Polygon, 4326) not null,
-  created_at timestamptz not null default now()
-);
-
 create function append_only() returns trigger language plpgsql as
 $$ begin raise exception 'This record cannot be changed or deleted.'; end $$;
 create trigger booking_history_append_only before update or delete on booking_history for each row execute function append_only();
@@ -545,7 +501,6 @@ create index on booking_step_approvers (user_id);
 create index on booking_history (booking_id, occurred_at);
 create index on notifications (user_id, read_at);
 create index on activity_log (occurred_at desc);
-create index on airspaces using gist (geometry);
 
 do $$
 declare t text;

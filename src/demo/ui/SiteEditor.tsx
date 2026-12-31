@@ -5,9 +5,9 @@ import { Fragment, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FLOW_TEMPLATES, LAB_TYPES, SITE_TYPES, type Item, type Letter, type Site, type SiteType, type Unit } from "../data";
-import { money, siteLabel, slug, sortItems } from "../logic";
+import { money, near, siteLabel, slug, sortItems } from "../logic";
 import { run, useData } from "../store";
-import { Card, Field, Notice, Table, btn, btn2, download, input, readFile, fileInput } from "./common";
+import { Card, Field, Notice, Table, btn, btn2, download, input, readFile, fileInput, ZoneSelect, zoneText } from "./common";
 import LocationMap from "./LocationMap";
 import FlowEditor from "./FlowEditor";
 import { SiteDocUploads } from "./Safety";
@@ -111,10 +111,10 @@ function Review({ site, onEdit }: { site: Site; onEdit: (part: number) => void }
         ...(lab ? [] : ([["Weight limit", site.specs.weight], ["Altitude limit", site.specs.altitude], ["Runway length", site.specs.runwayLength], ["Runway surface", site.specs.runwaySurface]] as [string, string | undefined][])),
         ["Elevation", site.specs.elevation], ["Network coverage", site.specs.network],
       ]))}
-      {section(4, lab ? <p>Not applicable to a laboratory.</p> : list([["VLOS or BVLOS", site.airspace.los], ["NOTAM requirement", site.airspace.notam]]))}
+      {section(4, lab ? <p>Not applicable to a laboratory.</p> : list([["Airspace zone", zoneText(site.airspace.zone)], ["VLOS or BVLOS", site.airspace.los], ["NOTAM requirement", site.airspace.notam]]))}
       {section(5, <Table head={["Code", "Item", "Unit", "Rate", "Provided By", "Details", "Conflicts"]} empty="No item added." rows={sortItems(site.items).map((i) => [
         `${site.code}/${i.id}`, i.name, i.unit, money(i.rate), [i.providedBy, i.providerName, i.providerContact].filter(Boolean).join(", "),
-        [i.padType, i.altitude, i.los, i.id.startsWith("A") ? (i.notam ? "NOTAM required" : "NOTAM not required") : "", i.quantity ? `Quantity ${i.quantity}` : ""].filter(Boolean).join(", "),
+        [i.padType, i.altitude, i.los, zoneText(i.zone), i.id.startsWith("A") ? (i.notam ? "NOTAM required" : "NOTAM not required") : "", i.quantity ? `Quantity ${i.quantity}` : ""].filter(Boolean).join(", "),
         i.conflicts.join(", "),
       ])} />)}
       {section(6, <Table head={["Order", "Step", "Approver title", "Approver", "Condition", "Target days", "Document"]} empty="No approval step added." rows={site.steps.map((st, i) => [
@@ -128,13 +128,13 @@ function Review({ site, onEdit }: { site: Site; onEdit: (part: number) => void }
           ))}
         </div>
       ) : <p className="text-muted">No photograph or site map added. Uploaded documents are listed in this part.</p>)}
-      {section(8, list([["Nearest airport", site.nearby.airport], ["Nearest hospital", site.nearby.hospital], ["Fire station", site.nearby.fire]]))}
+      {section(8, list([["Nearest airport", near(site.nearby.airport, site.nearby.airportKm)], ["Nearest hospital", near(site.nearby.hospital, site.nearby.hospitalKm)], ["Fire station", near(site.nearby.fire, site.nearby.fireKm)]]))}
     </div>
   );
 }
 
 // ---------------------------------------------------------------- items
-const HEAD = "letter,name,unit,rate,provided_by,provider_name,provider_contact,quantity,pad_type,altitude_limit_m,flight_mode,notam_required";
+const HEAD = "letter,name,unit,rate,provided_by,provider_name,provider_contact,quantity,pad_type,altitude_limit_m,flight_mode,notam_required,airspace_zone";
 
 function parseCsv(text: string, site: Site) {
   const rows = text.trim().split(/\r?\n/).slice(1);
@@ -142,7 +142,7 @@ function parseCsv(text: string, site: Site) {
   const items: Omit<Item, "id" | "conflicts">[] = [];
   const letters: Letter[] = [];
   rows.forEach((row, i) => {
-    const [letter, name, unit, rate, by, providerName, providerContact, quantity, padType, altitude, los, notam] = (row.match(/("([^"]|"")*"|[^,]*)(,|$)/g) ?? []).map((c) => c.replace(/,$/, "").replace(/^"|"$/g, "").replace(/""/g, '"').trim());
+    const [letter, name, unit, rate, by, providerName, providerContact, quantity, padType, altitude, los, notam, zone = ""] = (row.match(/("([^"]|"")*"|[^,]*)(,|$)/g) ?? []).map((c) => c.replace(/,$/, "").replace(/^"|"$/g, "").replace(/""/g, '"').trim());
     const bad: string[] = [];
     if (!["P", "A", "E", "S"].includes(letter)) bad.push("letter must be P, A, E or S");
     else if (LAB_TYPES.includes(site.type) && (letter === "P" || letter === "A")) bad.push("laboratories take E and S items only");
@@ -152,30 +152,31 @@ function parseCsv(text: string, site: Site) {
     if (by !== "Internal" && by !== "Third Party") bad.push("provided_by must be Internal or Third Party");
     if (letter === "P" && padType !== "Pad" && padType !== "Runway") bad.push("pad_type must be Pad or Runway");
     if (letter === "A" && (!(Number(altitude) > 0) || (los !== "VLOS" && los !== "BVLOS"))) bad.push("airspace needs altitude_limit_m and flight_mode VLOS or BVLOS");
+    if (letter === "A" && !["", "green", "yellow", "red"].includes(zone.toLowerCase())) bad.push("airspace_zone must be green, yellow, red or empty");
     if (bad.length) errors.push(`Row ${i + 2}: ${bad.join("; ")}.`);
     else {
       letters.push(letter as Letter);
-      items.push({ name, unit: unit as Unit, rate: Number(rate), providedBy: by as Item["providedBy"], providerName: providerName || undefined, providerContact: providerContact || undefined, quantity: letter === "S" ? Number(quantity) || 1 : undefined, ...(letter === "P" ? { padType: padType as "Pad" | "Runway" } : {}), ...(letter === "A" ? { altitude, los: los as "VLOS" | "BVLOS", notam: notam?.toLowerCase() === "yes" } : {}) });
+      items.push({ name, unit: unit as Unit, rate: Number(rate), providedBy: by as Item["providedBy"], providerName: providerName || undefined, providerContact: providerContact || undefined, quantity: letter === "S" ? Number(quantity) || 1 : undefined, ...(letter === "P" ? { padType: padType as "Pad" | "Runway" } : {}), ...(letter === "A" ? { altitude, los: los as "VLOS" | "BVLOS", notam: notam?.toLowerCase() === "yes", zone: zone.toLowerCase() } : {}) });
     }
   });
   if (!rows.length) errors.push("The file has no item rows.");
   return { errors, items, letters };
 }
 
-const BLANK = { letter: "E" as Letter, name: "", unit: "Day" as Unit, rate: "", providedBy: "Internal" as Item["providedBy"], providerName: "", providerContact: "", quantity: "1", padType: "Pad" as "Pad" | "Runway", altitude: "", los: "VLOS" as "VLOS" | "BVLOS", notam: false, conflicts: [] as string[] };
+const BLANK = { letter: "E" as Letter, name: "", unit: "Day" as Unit, rate: "", providedBy: "Internal" as Item["providedBy"], providerName: "", providerContact: "", quantity: "1", padType: "Pad" as "Pad" | "Runway", altitude: "", los: "VLOS" as "VLOS" | "BVLOS", notam: false, zone: "", conflicts: [] as string[] };
 
 function Items({ site }: { site: Site }) {
   const lab = LAB_TYPES.includes(site.type);
   const [f, setF] = useState(BLANK);
   const [errors, setErrors] = useState<string[]>([]);
   async function add() {
-    const { letter, rate, quantity, padType, altitude, los, notam, conflicts, ...rest } = f;
+    const { letter, rate, quantity, padType, altitude, los, notam, zone, conflicts, ...rest } = f;
     if (!f.name.trim() || f.rate === "" || !(Number(rate) >= 0)) return setErrors(["Name and rate are required."]);
     const item = {
       ...rest, rate: Number(rate),
       ...(letter === "S" ? { quantity: Math.max(1, Number(quantity) || 1) } : {}),
       ...(letter === "P" ? { padType } : {}),
-      ...(letter === "A" ? { altitude, los, notam } : {}),
+      ...(letter === "A" ? { altitude, los, notam, zone } : {}),
     };
     const r = await run("addItems", { code: site.code, items: [{ letter, item, conflicts }] });
     if (r.error) return setErrors([r.error]);
@@ -193,8 +194,10 @@ function Items({ site }: { site: Site }) {
 
   return (
     <div className="space-y-3">
-      <Table head={["Code", "Item", "Unit", "Rate", "Provided By", "Conflicts", ""]} empty="No item added." rows={sortItems(site.items).map((i) => [
-        `${site.code}/${i.id}`, i.name, i.unit, money(i.rate), i.providedBy, i.conflicts.join(", "),
+      <Table head={["Code", "Item", "Unit", "Rate", "Provided By", "Airspace zone", "Conflicts", ""]} empty="No item added." rows={sortItems(site.items).map((i) => [
+        `${site.code}/${i.id}`, i.name, i.unit, money(i.rate), i.providedBy,
+        i.id.startsWith("A") ? <ZoneSelect key="z" label={`Airspace zone of ${i.id}`} value={i.zone} onChange={async (zone) => setErrors([(await run("setZone", { code: site.code, id: i.id, zone })).error ?? ""].filter(Boolean))} /> : "",
+        i.conflicts.join(", "),
         <button key="r" type="button" className={btn2} onClick={async () => setErrors([(await run("retireItem", { code: site.code, id: i.id })).error ?? ""].filter(Boolean))}>Retire</button>,
       ])} />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -218,6 +221,7 @@ function Items({ site }: { site: Site }) {
         {f.letter === "A" && <>
           <Field label="Altitude limit (m)"><input type="number" min="0" step="any" className={input} value={f.altitude} onChange={(e) => setF({ ...f, altitude: e.target.value })} /></Field>
           <Field label="Flight mode"><select className={input} value={f.los} onChange={(e) => setF({ ...f, los: e.target.value as "VLOS" | "BVLOS" })}><option>VLOS</option><option>BVLOS</option></select></Field>
+          <Field label="Airspace zone"><ZoneSelect value={f.zone} onChange={(zone) => setF({ ...f, zone })} /></Field>
           <Field label="NOTAM required"><select className={input} value={f.notam ? "yes" : "no"} onChange={(e) => setF({ ...f, notam: e.target.value === "yes" })}><option value="no">No</option><option value="yes">Yes</option></select></Field>
         </>}
       </div>
@@ -237,7 +241,7 @@ function Items({ site }: { site: Site }) {
       {errors.map((e) => <Notice key={e} tone="error">{e}</Notice>)}
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className={btn} onClick={add}>Add Item</button>
-        <button type="button" className={btn2} onClick={() => download("items-template.csv", `${HEAD}\r\nE,Item name,Day,1000,Internal,,,,,,,\r\n`)}>Download CSV Template</button>
+        <button type="button" className={btn2} onClick={() => download("items-template.csv", `${HEAD}\r\nE,Item name,Day,1000,Internal,,,,,,,,\r\n`)}>Download CSV Template</button>
         <label className="text-sm font-semibold">Import CSV <input type="file" accept=".csv" className={fileInput} onChange={(e) => { const file = e.target.files?.[0]; if (file) importCsv(file); e.target.value = ""; }} /></label>
       </div>
     </div>
@@ -279,7 +283,7 @@ function Editor({ site }: { site: Site }) {
   const text = (label: string, value: string | undefined, set: (v: string) => void) => (
     <Field key={label} label={label}><input className={input} value={value ?? ""} onChange={(e) => set(e.target.value)} /></Field>
   );
-  const group = (key: "contacts" | "specs" | "airspace" | "nearby", fields: [string, string][]) =>
+  const group = (key: "contacts" | "specs" | "airspace", fields: [string, string][]) =>
     fields.map(([k, label]) => text(label, (d[key] as Record<string, string>)[k], (v) => setD({ ...d, [key]: { ...d[key], [k]: v } })));
   // Measurements take a number only; the unit is in the label. Saved values come back with it ("120 m").
   const measure = (k: "weight" | "altitude" | "runwayLength" | "elevation", label: string) => (
@@ -355,7 +359,10 @@ function Editor({ site }: { site: Site }) {
           {saveBtn(["specs"])}
         </>}
         {part === 4 && (LAB_TYPES.includes(d.type) ? <p className="text-sm">Not applicable to a laboratory.</p> : <>
-          <div className={grid}>{group("airspace", [["los", "VLOS or BVLOS"], ["notam", "NOTAM requirement"]])}</div>
+          <div className={grid}>
+            <Field label="Airspace zone"><ZoneSelect value={d.airspace.zone} onChange={(zone) => setD({ ...d, airspace: { ...d.airspace, zone } })} /></Field>
+            {group("airspace", [["los", "VLOS or BVLOS"], ["notam", "NOTAM requirement"]])}
+          </div>
           <p className="mt-2 text-sm text-muted">Flying areas and corridors are added as A items in part 6.</p>
           <div className="mt-3"><LocationMap sites={[site]} /></div>
           {saveBtn(["airspace"])}
@@ -375,7 +382,16 @@ function Editor({ site }: { site: Site }) {
           <div className="mt-4 space-y-4"><SiteDocUploads code={site.code} /></div>
         </>}
         {part === 8 && <>
-          <div className={grid}>{group("nearby", [["airport", "Nearest airport and distance (km)"], ["hospital", "Nearest hospital and distance (km)"], ["fire", "Fire station and distance (km)"]])}</div>
+          <div className={grid}>
+            {([["airport", "Nearest airport"], ["hospital", "Nearest hospital"], ["fire", "Fire station"]] as const).map(([k, label]) => (
+              <Fragment key={k}>
+                {text(label, d.nearby[k], (v) => setD({ ...d, nearby: { ...d.nearby, [k]: v } }))}
+                <Field label={`${label}, distance (km)`}>
+                  <input type="number" min="0" step="any" className={input} value={d.nearby[`${k}Km`] ?? ""} onChange={(e) => setD({ ...d, nearby: { ...d.nearby, [`${k}Km`]: e.target.value } })} />
+                </Field>
+              </Fragment>
+            ))}
+          </div>
           {saveBtn(["nearby"])}
         </>}
         {part === 9 && (

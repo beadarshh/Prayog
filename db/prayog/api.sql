@@ -105,12 +105,12 @@ begin
   end if;
   insert into item_counters (site_id, letter, last_number) values (s.id, p_letter, 1)
     on conflict (site_id, letter) do update set last_number = item_counters.last_number + 1 returning last_number into n;
-  insert into items (site_id, letter, number, name, unit, rate, provided_by, quantity, pad_type, altitude_limit_m, flight_mode, notam_required)
+  insert into items (site_id, letter, number, name, unit, rate, provided_by, quantity, pad_type, altitude_limit_m, flight_mode, notam_required, airspace_zone)
   values (s.id, p_letter, n, item_name, item->>'unit', (item->>'rate')::numeric, item->>'providedBy',
     case when p_letter = 'S' then greatest(1, floor(coalesce((item->>'quantity')::numeric, 1))) else 1 end,
     case when p_letter = 'P' then coalesce(item->>'padType', 'Pad') end,
     case when p_letter = 'A' then altitude end, case when p_letter = 'A' then item->>'los' end,
-    p_letter = 'A' and coalesce((item->>'notam')::boolean, false))
+    p_letter = 'A' and coalesce((item->>'notam')::boolean, false), case when p_letter = 'A' then nullif(item->>'zone', '') end)
   returning id into new_id;
   if item->>'providedBy' = 'Third Party' then
     insert into item_providers (item_id, provider_name, contact_person)
@@ -225,11 +225,10 @@ begin
   end if;
 
   wanted := array(select jsonb_array_elements_text(coalesce(a->'systemIds', '[]'))::uuid);
-  perform must((select count(*) from systems where id = any (wanted) and org_id = me.org_id and retired_at is null) = cardinality(wanted), 'A selected system is not registered to this organisation.');
+  perform must((select count(*) from systems where id = any (wanted) and org_id = me.org_id) = cardinality(wanted), 'A selected system is not registered to this organisation.');
   for sys in select * from systems where id = any (wanted) loop
     perform must(s.max_takeoff_weight_kg is null or sys.takeoff_weight_kg <= s.max_takeoff_weight_kg,
       sys.name || ' weighs ' || sys.takeoff_weight_kg || ' kg. The limit at this Test Site is ' || s.max_takeoff_weight_kg || ' kg.');
-    perform must(s.allowed_classes is null or sys.drone_class = any (s.allowed_classes), sys.name || ' is of a class this Test Site does not accept.');
   end loop;
 
   perform must(exists (select 1 from site_flow_steps f where f.site_id = s.id and f.active and (f.condition = 'always' or exists (select 1 from items where id = any (chosen) and notam_required))),
@@ -248,9 +247,11 @@ begin
   ref := replace(s.code, '-', '') || '-' || to_char(today(), 'YYMM') || '-' || case when serial < 10000 then lpad(serial::text, 4, '0') else serial::text end;
 
   insert into bookings (reference_no, org_id, requested_by, site_id, starts_at, ends_at, purpose, max_altitude_m, flight_mode, status, total_amount, internal_items_free,
-    org_name, org_pan, org_gstin, org_address, site_code, site_name, safety_acknowledged_at, safety_acknowledged_by, sop_version_id)
+    org_name, org_pan, org_gstin, org_address, org_authorised_person, org_contact_email, org_contact_phone, org_website,
+    site_code, site_name, safety_acknowledged_at, safety_acknowledged_by, sop_version_id)
   values (ref, org.id, me.id, s.id, starts, ends, nullif(trim(a->>'purpose'), ''), height, mode, 'pending', 0, free,
-    org.name, org.pan, org.gstin, org.registered_address, s.code, s.name, now(), me.id, sop)
+    org.name, org.pan, org.gstin, org.registered_address, org.authorised_person, org.contact_email, org.contact_phone, org.website,
+    s.code, s.name, now(), me.id, sop)
   returning * into b;
 
   insert into booking_systems (booking_id, system_id, name, takeoff_weight_kg, drone_class)
@@ -486,18 +487,24 @@ begin
     modes := array(select m from regexp_split_to_table(upper(trim(coalesce(x->>'los', ''))), '[,/ ]+|\mAND\M|\mOR\M') m where m <> '');
     perform must(modes <@ array['VLOS', 'BVLOS'], 'Write "VLOS", "BVLOS" or "VLOS, BVLOS".');
     s.flight_modes := nullif(modes, '{}'); s.notam_requirement := nullif(trim(x->>'notam'), '');
+    if x ? 'zone' then s.airspace_zone := nullif(x->>'zone', ''); end if;
   end if;
   x := p->'nearby';
   if jsonb_typeof(x) = 'object' then
     s.airport_name := nullif(trim(x->>'airport'), ''); s.hospital_name := nullif(trim(x->>'hospital'), ''); s.fire_station_name := nullif(trim(x->>'fire'), '');
+    if x ? 'airportKm' then s.airport_distance_km := amount(x->>'airportKm', 'Airport distance'); end if;
+    if x ? 'hospitalKm' then s.hospital_distance_km := amount(x->>'hospitalKm', 'Hospital distance'); end if;
+    if x ? 'fireKm' then s.fire_station_distance_km := amount(x->>'fireKm', 'Fire station distance'); end if;
   end if;
   s.updated_at := now();
   update sites set (name, location, state, address, latitude, longitude, collaborator_name, collaborator_logo_path, collaborator_logo_approved, logo_approved_by, logo_approved_at,
       authority_org_id, contact_person, contact_phone, contact_email, control_room_phone, opens_at, closes_at, operating_days, max_takeoff_weight_kg, max_altitude_m,
-      runway_length_m, elevation_m, runway_surface, network_coverage, flight_modes, notam_requirement, airport_name, hospital_name, fire_station_name, updated_at)
+      runway_length_m, elevation_m, runway_surface, network_coverage, flight_modes, notam_requirement, airport_name, hospital_name, fire_station_name,
+      airport_distance_km, hospital_distance_km, fire_station_distance_km, airspace_zone, updated_at)
     = (s.name, s.location, s.state, s.address, s.latitude, s.longitude, s.collaborator_name, s.collaborator_logo_path, s.collaborator_logo_approved, s.logo_approved_by, s.logo_approved_at,
       s.authority_org_id, s.contact_person, s.contact_phone, s.contact_email, s.control_room_phone, s.opens_at, s.closes_at, s.operating_days, s.max_takeoff_weight_kg, s.max_altitude_m,
-      s.runway_length_m, s.elevation_m, s.runway_surface, s.network_coverage, s.flight_modes, s.notam_requirement, s.airport_name, s.hospital_name, s.fire_station_name, s.updated_at)
+      s.runway_length_m, s.elevation_m, s.runway_surface, s.network_coverage, s.flight_modes, s.notam_requirement, s.airport_name, s.hospital_name, s.fire_station_name,
+      s.airport_distance_km, s.hospital_distance_km, s.fire_station_distance_km, s.airspace_zone, s.updated_at)
     where id = s.id;
   if jsonb_typeof(p->'photos') = 'array' then
     for photo, pos in select value, ordinality from jsonb_array_elements_text(p->'photos') with ordinality loop
@@ -536,11 +543,11 @@ begin
   source := site_for(a->>'code');
   copy := new_site(me, source.site_type, 'Copy of ' || source.name, 'To be updated', source.state);
   for i in select * from items where site_id = source.id and retired_at is null loop
-    insert into items (site_id, letter, number, name, description, unit, rate, provided_by, quantity, pad_type, length_m, altitude_limit_m, flight_mode, notam_required, supply, max_kva, notice_hours)
-    values (copy.id, i.letter, i.number, i.name, i.description, i.unit, i.rate, i.provided_by, i.quantity, i.pad_type, i.length_m, i.altitude_limit_m, i.flight_mode, i.notam_required, i.supply, i.max_kva, i.notice_hours)
+    insert into items (site_id, letter, number, name, unit, rate, provided_by, quantity, pad_type, altitude_limit_m, flight_mode, notam_required, airspace_zone)
+    values (copy.id, i.letter, i.number, i.name, i.unit, i.rate, i.provided_by, i.quantity, i.pad_type, i.altitude_limit_m, i.flight_mode, i.notam_required, i.airspace_zone)
     returning id into new_id;
     ids := ids || jsonb_build_object(i.id::text, new_id);
-    insert into item_providers (item_id, provider_name, contact_person, phone, email) select new_id, provider_name, contact_person, phone, email from item_providers where item_id = i.id;
+    insert into item_providers (item_id, provider_name, contact_person, phone) select new_id, provider_name, contact_person, phone from item_providers where item_id = i.id;
   end loop;
   insert into item_conflicts (item_a, item_b, created_by)
     select least((ids->>(item_a::text))::uuid, (ids->>(item_b::text))::uuid), greatest((ids->>(item_a::text))::uuid, (ids->>(item_b::text))::uuid), me.id
@@ -584,6 +591,18 @@ begin
   i := item_for(a->>'code', a->>'id');
   update items set rate = rate_value, updated_at = now() where id = i.id;
   perform log(me, 'Rate of ' || (a->>'code') || '/' || (a->>'id'), 'items', i.id::text, '₹' || trim_scale(i.rate), '₹' || trim_scale(rate_value));
+  return null;
+end $$;
+
+-- The zone of a flying area or corridor that already exists.
+create or replace function prayog.cmd_setzone(me prayog.users, a jsonb) returns text language plpgsql set search_path = prayog, extensions, pg_temp as $$
+declare i items; v_zone text := nullif(a->>'zone', '');
+begin
+  perform super_only(me);
+  i := item_for(a->>'code', a->>'id');
+  perform must(i.letter = 'A', 'Only an A item has an airspace zone.');
+  update items set airspace_zone = v_zone, updated_at = now() where id = i.id;
+  perform log(me, 'Airspace zone of ' || (a->>'code') || '/' || (a->>'id'), 'items', i.id::text, i.airspace_zone, v_zone);
   return null;
 end $$;
 
@@ -649,13 +668,41 @@ end $$;
 
 create or replace function prayog.cmd_adduser(me prayog.users, a jsonb) returns text language plpgsql set search_path = prayog, extensions, pg_temp as $$
 declare v_name text := trim(coalesce(a->>'name', '')); v_email text := lower(trim(coalesce(a->>'email', ''))); v_role text := db_role(a->>'role'); new_id uuid;
+  v_org uuid; org_kind text := case v_role when 'applicant' then 'applicant' when 'site_authority' then 'site_authority' end;
 begin
   perform super_only(me);
   perform must(v_name <> '' and v_email ~ '^\S+@\S+\.\S+$' and v_role is not null, 'Name and a valid email are required.');
   perform must(length(coalesce(a->>'password', '')) >= 8, 'The password must have at least 8 characters.');
+  -- Applicants and Site Authority users act for an organisation; the other roles have none.
+  if org_kind is not null then
+    select id into v_org from organisations where id = nullif(a->>'orgId', '')::uuid and kind = org_kind;
+    perform must(v_org is not null, 'Select the organisation of this user.');
+  end if;
   new_id := create_account(v_email, a->>'password', v_name);
-  insert into users (id, name, email, role) values (new_id, v_name, v_email, v_role);
+  insert into users (id, org_id, name, email, role) values (new_id, v_org, v_name, v_email, v_role);
   perform log(me, 'Added user', 'users', new_id::text, null, v_name || ', ' || v_role);
+  return null;
+end $$;
+
+-- Applicants register their own organisation. A Site Authority's organisation is added here.
+create or replace function prayog.cmd_addorganisation(me prayog.users, a jsonb) returns text language plpgsql set search_path = prayog, extensions, pg_temp as $$
+declare
+  f jsonb := a->'fields'; new_id uuid;
+  v_name text := trim(coalesce(f->>'name', '')); v_pan text := upper(trim(coalesce(f->>'pan', ''))); v_gstin text := upper(trim(coalesce(f->>'gstin', '')));
+  v_address text := trim(coalesce(f->>'address', '')); v_person text := trim(coalesce(f->>'authorisedPerson', ''));
+  v_email text := lower(trim(coalesce(f->>'email', ''))); v_phone text := trim(coalesce(f->>'phone', ''));
+begin
+  perform super_only(me);
+  perform must(v_name <> '' and v_address <> '' and v_person <> '', 'Name, address and authorised person are required.');
+  perform must(v_pan ~ '^[A-Z]{5}[0-9]{4}[A-Z]$', 'PAN must be 10 characters, for example AABCS2345B.');
+  perform must(v_gstin = '' or v_gstin ~ '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$', 'GSTIN must be 15 characters, for example 29AABCS2345B1Z9.');
+  perform must(v_email ~ '^\S+@\S+\.\S+$', 'Enter a valid contact email.');
+  perform must(v_phone ~ '^\d{10}$', 'Contact phone must have 10 digits.');
+  perform must(not exists (select 1 from organisations where pan = v_pan), 'An organisation with this PAN is already registered.');
+  insert into organisations (kind, name, pan, gstin, registered_address, authorised_person, contact_email, contact_phone, website)
+  values ('site_authority', v_name, v_pan, nullif(v_gstin, ''), v_address, v_person, v_email, v_phone, nullif(trim(f->>'website'), ''))
+  returning id into new_id;
+  perform log(me, 'Added Site Authority organisation', 'organisations', new_id::text, null, v_name);
   return null;
 end $$;
 
@@ -821,8 +868,8 @@ begin
         else jsonb_build_object('id', o.id, 'name', o.name, 'kind', o.kind, 'logo_path', o.logo_path) end order by o.created_at)
       from organisations o where staff or o.id = me.org_id or o.id in (select s.authority_org_id from sites s where s.id = any (seen))), '[]'),
     'orgFiles', coalesce((select jsonb_agg(jsonb_build_object('org_id', d.org_id, 'title', d.title) order by d.uploaded_at) from organisation_documents d where staff or d.org_id = me.org_id), '[]'),
-    'systems', coalesce((select jsonb_agg(to_jsonb(y) order by y.created_at) from systems y where y.retired_at is null
-      and (staff or y.org_id = me.org_id or y.id in (select bs.system_id from booking_systems bs where bs.booking_id = any (readable)))), '[]'),
+    'systems', coalesce((select jsonb_agg(to_jsonb(y) order by y.created_at) from systems y
+      where (staff or y.org_id = me.org_id or y.id in (select bs.system_id from booking_systems bs where bs.booking_id = any (readable)))), '[]'),
     'sites', coalesce((select jsonb_agg(to_jsonb(s) - 'boundary' - 'operating_area' order by s.site_type desc, s.number) from sites s where s.id = any (seen)), '[]'),
     'siteUsers', coalesce((select jsonb_agg(to_jsonb(su)) from site_users su where su.site_id = any (seen) and (staff or su.user_id = me.id)), '[]'),
     'items', coalesce((select jsonb_agg(to_jsonb(i) - 'geometry') from items i where i.site_id = any (seen) and i.retired_at is null), '[]'),
@@ -841,7 +888,7 @@ begin
     'bookings', coalesce((select jsonb_agg(
         case when b.id = any (readable) then (to_jsonb(b) - 'flight_area') || jsonb_build_object('full', true,
                'applicant', (select jsonb_build_object('name', u.name, 'designation', u.designation, 'email', u.email, 'mobile', u.mobile) from users u where u.id = b.requested_by),
-               'contact', (select jsonb_build_object('person', o.authorised_person, 'email', o.contact_email, 'phone', o.contact_phone, 'website', o.website) from organisations o where o.id = b.org_id))
+               'contact', jsonb_build_object('person', b.org_authorised_person, 'email', b.org_contact_email, 'phone', b.org_contact_phone, 'website', b.org_website))
              else jsonb_build_object('id', b.id, 'full', false, 'site_id', b.site_id, 'site_code', b.site_code, 'status', b.status) end
         || jsonb_build_object('d_from', to_char(b.starts_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD'), 't_from', to_char(b.starts_at at time zone 'Asia/Kolkata', 'HH24:MI'),
              'd_to', to_char(b.ends_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD'), 't_to', to_char(b.ends_at at time zone 'Asia/Kolkata', 'HH24:MI'))

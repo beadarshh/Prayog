@@ -1,5 +1,6 @@
 "use client";
 
+import { zoneInfo, zoneLabel, zonePermission } from "@/config/airspace";
 import type { ReactNode } from "react";
 
 export const btn = "inline-flex items-center justify-center rounded bg-accent px-4 py-2 text-sm font-semibold text-white no-underline hover:bg-accent-dark disabled:cursor-not-allowed disabled:opacity-50";
@@ -89,6 +90,17 @@ export function download(name: string, text: string) {
   a.download = name;
   a.click();
   URL.revokeObjectURL(url);
+}
+// The airspace colour of a site or flying area, with the permission it needs.
+export const zoneText = (zone?: string) => (zone ? `${zoneLabel(zone)}. ${zonePermission(zone)}` : undefined);
+
+export function ZoneSelect({ value, onChange, label = "Airspace zone" }: { value?: string; onChange: (zone: string) => void; label?: string }) {
+  return (
+    <select aria-label={label} className={input} value={value ?? ""} onChange={(e) => onChange(e.target.value)}>
+      <option value="">To be updated</option>
+      {Object.entries(zoneInfo).map(([k, z]) => <option key={k} value={k}>{z.label}</option>)}
+    </select>
+  );
 }
 export const toCsv = (rows: (string | number)[][]) =>
   // A leading quote stops spreadsheet programs from running a cell as a formula.
