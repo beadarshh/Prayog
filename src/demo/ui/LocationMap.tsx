@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { catchError } from "next/error";
 import SiteMapDynamic from "@/components/map/SiteMapDynamic";
 import MapFrame, { mapBoxClass } from "@/components/map/MapFrame";
@@ -25,17 +26,41 @@ function pointOf(site: Site) {
 
 const Unavailable = () => <p role="status" className="flex h-28 items-center justify-center rounded bg-surface-alt text-sm text-muted">Map not available</p>;
 
-// A map that cannot start (no WebGL, or its code did not load) is replaced by a message, and the rest of the page stays.
-const MapBoundary = catchError(function MapFailed() {
+type Props = { sites: Site[]; openOnClick?: boolean };
+
+const POINT_ZOOM = 13;
+const pointsOf = (sites: Site[]) => sites.map(pointOf).filter((p) => p !== null);
+const openSite = (id: string) => window.open(`/sites/${id}`, "_blank", "noopener");
+
+// Only downloaded when it is needed.
+const SimpleMap = dynamic(() => import("@/components/map/SimpleMap"), { ssr: false });
+
+// If even the simple map fails, a message takes its place and the rest of the page stays.
+const SimpleMapBoundary = catchError(function SimpleMapFailed() {
   return <Unavailable />;
 });
 
-type Props = { sites: Site[]; openOnClick?: boolean };
+// A map that cannot start (no WebGL, or its code did not load) is replaced by a simple picture map.
+const MapBoundary = catchError(function MapFailed({ sites, openOnClick }: Props) {
+  const points = pointsOf(sites);
+  if (!points.length) return <Unavailable />;
+  return (
+    <SimpleMapBoundary>
+      <p className="mb-3 text-xs text-muted">
+        Simple map. For the full map, turn on graphics acceleration in your browser settings and restart the browser.
+        {sites.some((s) => !s.coordinates) && " Approximate location."}
+      </p>
+      <div className="h-[26rem]">
+        <SimpleMap key={points.map((p) => p.id).join()} points={points} pointZoom={POINT_ZOOM} onPointClick={openOnClick ? openSite : undefined} />
+      </div>
+    </SimpleMapBoundary>
+  );
+});
 
 // One or more Test Sites on a map, with a street and satellite switch. Clicking a dot in a list of sites opens that site.
 export default function LocationMap(props: Props) {
   return (
-    <MapBoundary>
+    <MapBoundary {...props}>
       <SitesOnMap {...props} />
     </MapBoundary>
   );
@@ -43,7 +68,7 @@ export default function LocationMap(props: Props) {
 
 function SitesOnMap({ sites, openOnClick = false }: Props) {
   const [basemap, setBasemap] = useState<"street" | "satellite">("street");
-  const points = sites.map(pointOf).filter((p) => p !== null);
+  const points = pointsOf(sites);
   if (!points.length) return <Unavailable />;
   return (
     <MapFrame title="Site map">
@@ -58,8 +83,8 @@ function SitesOnMap({ sites, openOnClick = false }: Props) {
           items={[]}
           basemap={basemap}
           points={points}
-          pointZoom={13}
-          onPointClick={openOnClick ? (id) => window.open(`/sites/${id}`, "_blank", "noopener") : undefined}
+          pointZoom={POINT_ZOOM}
+          onPointClick={openOnClick ? openSite : undefined}
           fitStamp={1}
         />
       </div>
