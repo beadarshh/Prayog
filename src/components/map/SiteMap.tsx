@@ -6,8 +6,9 @@ import type { GeoJSONSource, Map as MapLibreMap, MapMouseEvent, StyleSpecificati
 import type { Feature, FeatureCollection, Point } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useMapFrame } from "./MapFrame";
-import { basemapStyle, HIDDEN_LAYERS, maxZoomFor, type Basemap } from "./basemaps";
+import { basemapStyle, indiaOnly, maxZoomFor, type Basemap } from "./basemaps";
 import indiaBoundary from "./indiaBoundary.json";
+import indiaStates from "./indiaStates.json";
 import { boundsOf, kindInfo, ITEM_KINDS, type ItemGeometry, type PolygonGeometry } from "@/lib/site-model";
 
 // A map where an owner marks the site: boundary, flying area, pads and items. Click to draw; the finished
@@ -81,7 +82,7 @@ maplibregl.setWorkerUrl("/maplibre-gl-worker.mjs");
 const BLANK_STYLE: StyleSpecification = { version: 8, sources: {}, layers: [{ id: "blank", type: "background", paint: { "background-color": "#eef1f4" } }] };
 
 // The sources this file adds itself. They and their layers are kept when the background changes.
-const OWN_SOURCES = ["india-boundary", "airspace-zones", "site-points", "site-boundary", "site-area", "flight-area", "site-items", "site-draft"];
+const OWN_SOURCES = ["india-states", "india-boundary", "airspace-zones", "site-points", "site-boundary", "site-area", "flight-area", "site-items", "site-draft"];
 
 // Swaps the background in place: the old picture, the outline and the site stay on screen until the new one is here.
 const showBasemap = (map: MapLibreMap, basemap: Basemap) => {
@@ -89,7 +90,7 @@ const showBasemap = (map: MapLibreMap, basemap: Basemap) => {
   map.setStyle(basemapStyle(basemap), {
     diff: true,
     transformStyle: (previous, style) => {
-      const next = { ...style, layers: style.layers.filter((l) => !HIDDEN_LAYERS.includes(l.id)) };
+      const next = indiaOnly(style);
       if (!previous) return next;
       const sources = { ...next.sources };
       for (const id of OWN_SOURCES) if (previous.sources[id]) sources[id] = previous.sources[id];
@@ -204,6 +205,9 @@ export default function SiteMap(props: Props) {
     // India's national boundary, over the street and satellite maps alike. The same file and line as UDAI's
     // IndiaBoundary.tsx, with fixed colours so it looks the same in light and dark. The file is built into the
     // map's own code, so there is nothing more to download before it can be drawn.
+    // State lines, inside India only (see scripts/make-india-states.mjs).
+    map.addSource("india-states", { type: "geojson", data: indiaStates as unknown as FeatureCollection });
+    map.addLayer({ id: "india-states-line", type: "line", source: "india-states", paint: { "line-color": "#8b8794", "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.7, 10, 1.6], "line-dasharray": [3, 2] } });
     map.addSource("india-boundary", { type: "geojson", data: indiaBoundary as unknown as FeatureCollection });
     map.addLayer({ id: "india-boundary-glow", type: "line", source: "india-boundary", paint: { "line-color": "#595A5A", "line-width": 4, "line-opacity": 0.18, "line-blur": 4 } });
     map.addLayer({ id: "india-boundary-line", type: "line", source: "india-boundary", paint: { "line-color": "#595A5A", "line-width": 1.5, "line-opacity": 0.85 } });
@@ -490,7 +494,7 @@ export default function SiteMap(props: Props) {
           : "Click the green point or press Finish to close the shape.";
 
   return (
-    <div className="relative h-full min-h-[24rem] w-full overflow-hidden rounded">
+    <div className="relative h-full min-h-[24rem] w-full overflow-hidden rounded [&_.maplibregl-ctrl-top-right]:top-[39px]!">
       {/* MapLibre makes this element position: relative, so it needs a real height of its own. */}
       <div ref={containerRef} className="h-full min-h-[24rem] w-full" />
       <button
@@ -498,11 +502,11 @@ export default function SiteMap(props: Props) {
         onClick={() => recenter(true)}
         aria-label="Recenter the map on the site"
         title="Recenter"
-        className="absolute right-[10px] top-[107px] z-10 flex h-[29px] w-[29px] items-center justify-center rounded bg-white text-gray-800 shadow hover:bg-gray-100"
+        className="absolute right-[10px] top-[10px] z-10 flex h-[29px] w-[29px] items-center justify-center rounded bg-white text-gray-800 shadow hover:bg-gray-100"
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="4" />
-          <circle cx="12" cy="12" r="1" fill="currentColor" />
+          <circle cx="12" cy="12" r="7" />
+          <circle cx="12" cy="12" r="3" fill="currentColor" />
           <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
         </svg>
       </button>
@@ -513,12 +517,11 @@ export default function SiteMap(props: Props) {
           onClick={frame.toggle}
           aria-label={frame.expanded ? "Close the full window map" : "Expand the map to the full window"}
           title={frame.expanded ? "Close" : "Expand"}
-          className="flex h-[29px] items-center gap-1.5 rounded bg-white px-2.5 text-xs font-bold text-gray-900 shadow hover:bg-gray-100"
+          className="flex h-[29px] w-[29px] items-center justify-center rounded bg-white text-gray-900 shadow hover:bg-gray-100"
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
             {frame.expanded ? <path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6" /> : <path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6" />}
           </svg>
-          {frame.expanded ? "Close" : "Expand"}
         </button>
       )}
       </div>

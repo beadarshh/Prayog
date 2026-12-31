@@ -1,51 +1,70 @@
-import type { LayerSpecification, StyleSpecification } from "maplibre-gl";
+import type { LayerSpecification, StyleSpecification, SymbolLayerSpecification } from "maplibre-gl";
+import { simplify } from "@turf/turf";
+import indiaBoundary from "./indiaBoundary.json";
+import stateNames from "./indiaStateNames.json";
 
-// Default: OpenFreeMap's Liberty style (OpenStreetMap data), free with no key, account or usage limit. Satellite: Esri
-// World Imagery with labels, roads and borders from OpenFreeMap, copied from UDAI's src/lib/satellite-style.ts.
+// Default: OpenFreeMap's Liberty style (OpenStreetMap data), free with no key. Satellite: Esri World Imagery with labels
+// and roads from OpenFreeMap, copied from UDAI's src/lib/satellite-style.ts. On both, only India is named and marked.
 
 export type Basemap = "street" | "satellite";
 
-// Satellite stops where Esri's imagery runs out in many places. The street map's data goes to zoom 14 and is drawn
-// enlarged beyond that, so it is stopped before it becomes bare.
+// Esri serves no sharper imagery than this in many places, so the satellite view stops here. The street map is drawn
+// enlarged past its data, so it is stopped before it becomes bare.
 export const maxZoomFor = (basemap: Basemap) => (basemap === "satellite" ? 17.4 : 18);
 
-// The style's own disputed borders are left out, so only the India boundary layer shows there.
-export const HIDDEN_LAYERS = ["boundary_disputed"];
+// The neighbouring countries are left unnamed and unmarked: names and state lines are drawn only inside India, and no
+// country border is drawn but India's own outline (added by SiteMap). Sea and river names stay.
+// Labels are tested against a lighter copy of the outline (about 2 km of detail): the full one takes seconds per tile.
+const INDIA = simplify(indiaBoundary.features[0].geometry as GeoJSON.MultiPolygon, { tolerance: 0.02 });
+const INDIA_ONLY = ["boundary", "place", "poi", "aerodrome_label", "transportation_name"];
+// Country borders, and the tiles' State lines, which SiteMap draws from its own India-only file instead.
+const HIDDEN = ["boundary_2", "boundary_disputed", "boundary_3"];
+// The tiles name only a few States from far out, so their State layer is replaced by our own list of every State and
+// Union Territory, in the same style and font.
+const STATE_NAMES = ["label_state", "sat-label-state"];
+
+function stateLabels(layer: LayerSpecification): LayerSpecification {
+  const { layout, paint } = layer as SymbolLayerSpecification;
+  return {
+    id: layer.id,
+    type: "symbol",
+    source: "india-state-names",
+    minzoom: 3,
+    maxzoom: 8,
+    layout: {
+      ...layout,
+      "text-field": ["get", "name"],
+      "text-size": ["interpolate", ["linear"], ["zoom"], 3, 8, 5, 11, 7, 14],
+      "text-letter-spacing": 0,
+      "text-max-width": 7,
+      // Every name is shown, however crowded; a city name that would print over one is left out.
+      "text-allow-overlap": true,
+    },
+    paint,
+  };
+}
+
+export function indiaOnly(style: StyleSpecification): StyleSpecification {
+  const kept = style.layers.filter((l) => !HIDDEN.includes(l.id));
+  const others = kept
+    .filter((l) => !STATE_NAMES.includes(l.id))
+    .map((l) => {
+      if (!("source-layer" in l) || !INDIA_ONLY.includes(l["source-layer"] as string)) return l;
+      const within = ["within", INDIA];
+      return { ...l, filter: l.filter ? ["all", l.filter, within] : within } as LayerSpecification;
+    });
+  return {
+    ...style,
+    sources: { ...style.sources, "india-state-names": { type: "geojson", data: stateNames as GeoJSON.FeatureCollection } },
+    // Last, so that they are placed before any other name.
+    layers: [...others, ...kept.filter((l) => STATE_NAMES.includes(l.id)).map(stateLabels)],
+  };
+}
 
 // Vector label layers rendered on top of satellite imagery.
 // These are standard OpenMapTiles-schema layers styled for
 // high contrast on dark satellite backgrounds.
 const VECTOR_LABEL_LAYERS = [
-    // ── Country boundaries ─────────────────────────────────
-    {
-        id: 'sat-boundary-country',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'boundary',
-        // Not in UDAI: leaves out the tiles' own disputed lines, so only the India boundary layer shows there.
-        filter: ['all', ['==', 'admin_level', 2], ['!=', 'disputed', 1]],
-        paint: {
-            'line-color': 'rgba(255,255,255,0.45)',
-            'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.8, 5, 1.8, 10, 2.5],
-            'line-dasharray': [3, 2],
-        },
-        layout: { 'line-join': 'round', 'line-cap': 'round' },
-    },
-    // ── State / province boundaries ───────────────────────
-    {
-        id: 'sat-boundary-state',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'boundary',
-        minzoom: 3,
-        filter: ['==', 'admin_level', 4],
-        paint: {
-            'line-color': 'rgba(255,255,255,0.25)',
-            'line-width': ['interpolate', ['linear'], ['zoom'], 3, 0.4, 8, 1.2],
-            'line-dasharray': [4, 3],
-        },
-        layout: { 'line-join': 'round' },
-    },
     // ── Major roads (visible from zoom 10) ────────────────
     {
         id: 'sat-road-major',
@@ -53,7 +72,7 @@ const VECTOR_LABEL_LAYERS = [
         source: 'openmaptiles',
         'source-layer': 'transportation',
         minzoom: 10,
-        filter: ['in', 'class', 'motorway', 'trunk', 'primary'],
+        filter: ['match', ['get', 'class'], ['motorway', 'trunk', 'primary'], true, false],
         paint: {
             'line-color': 'rgba(255,255,255,0.25)',
             'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.8, 16, 3],
@@ -86,7 +105,7 @@ const VECTOR_LABEL_LAYERS = [
         type: 'symbol',
         source: 'openmaptiles',
         'source-layer': 'place',
-        filter: ['==', 'class', 'country'],
+        filter: ['==', ['get', 'class'], 'country'],
         maxzoom: 7,
         layout: {
             'text-font': ['Open Sans Bold'],
@@ -108,7 +127,7 @@ const VECTOR_LABEL_LAYERS = [
         type: 'symbol',
         source: 'openmaptiles',
         'source-layer': 'place',
-        filter: ['==', 'class', 'state'],
+        filter: ['==', ['get', 'class'], 'state'],
         minzoom: 4,
         maxzoom: 10,
         layout: {
@@ -131,7 +150,7 @@ const VECTOR_LABEL_LAYERS = [
         type: 'symbol',
         source: 'openmaptiles',
         'source-layer': 'place',
-        filter: ['==', 'class', 'city'],
+        filter: ['==', ['get', 'class'], 'city'],
         minzoom: 4,
         maxzoom: 14,
         layout: {
@@ -152,7 +171,7 @@ const VECTOR_LABEL_LAYERS = [
         type: 'symbol',
         source: 'openmaptiles',
         'source-layer': 'place',
-        filter: ['==', 'class', 'town'],
+        filter: ['==', ['get', 'class'], 'town'],
         minzoom: 8,
         maxzoom: 16,
         layout: {
@@ -173,7 +192,7 @@ const VECTOR_LABEL_LAYERS = [
         type: 'symbol',
         source: 'openmaptiles',
         'source-layer': 'place',
-        filter: ['in', 'class', 'village', 'suburb', 'neighbourhood'],
+        filter: ['match', ['get', 'class'], ['village', 'suburb', 'neighbourhood'], true, false],
         minzoom: 11,
         layout: {
             'text-font': ['Open Sans Regular'],
